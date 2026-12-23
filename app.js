@@ -59,7 +59,7 @@
     'lfCut', 'lfSlope', 'hfCut', 'hfSlope', 'roomCurve', 'lfRise', 'lfRiseS', 'lfRiseE', 'hfFall', 'hfFallS', 'fLo', 'fHi', 'maxF', 'maxBoost',
     'overallBoost', 'maxCut', 'flat', 'smEq', 'eqFs', 'narrow', 'varyQ', 'allowLS', 'allowHS', 'cross',
     'cSnr', 'cThd', 'cRep', 'cCoh', 'cPos', 'cRefl', 'cRt', 'rL', 'rW', 'rH', 'useW', 'noNull',
-    'magAvg', 'cohBlank', 'liveSrc', 'avgType', 'tTol', 'phView', 'irView', 'irBand', 'irSch', 'rtaBand', 'rtaPeak', 'cmpNorm', 'keysOn', 'ovNames', 'ovLevel', 'cohAlertOn', 'smSq', 'smLvl', 'refGate', 'tFit', 'tFitAll', 'splW', 'splT', 'splRef'];
+    'magAvg', 'cohBlank', 'liveSrc', 'avgType', 'tTol', 'phView', 'irView', 'irBand', 'irSch', 'rtaBand', 'rtaPeak', 'cmpNorm', 'keysOn', 'ovNames', 'ovLevel', 'cohAlertOn', 'smSq', 'smLvl', 'refGate', 'tFit', 'tFitAll', 'splW', 'splT', 'splRef', 'rgHz', 'rgW', 'rgLvl'];
   const val = id => { const e = $(id); return e.type === 'checkbox' ? e.checked : e.value; };
   const num = id => parseFloat($(id).value) || 0;
   function save() {
@@ -807,7 +807,7 @@
       fillChannels(chCount, a.nOut); routeOut(AP.outCh); saveAP();
       document.dispatchEvent(new Event('aeq-audio'));
       $('btnAudio').textContent = 'Desativar áudio'; $('btnAudio').className = 'full';
-      $('btnMeasure').disabled = false; $('btnPink').disabled = false; $('btnTest').disabled = false; $('btnFind').disabled = false; $('btnLevels').disabled = false; $('btnVuCheck').disabled = false;
+      $('btnMeasure').disabled = false; $('btnPink').disabled = false; $('btnTest').disabled = false; $('btnFind').disabled = false; $('btnLevels').disabled = false; $('btnVuCheck').disabled = false; $('btnRg').disabled = false;
       // resumo e alertas da placa
       const warn = [], dIn = st.devs.find(d => d.kind === 'audioinput' && d.deviceId === ts.deviceId), dOut = st.devs.find(d => d.kind === 'audiooutput' && d.deviceId === AP.outDev);
       if (ts.sampleRate && ts.sampleRate !== ctx.sampleRate) warn.push(`a entrada está em ${ts.sampleRate} Hz e o app em ${ctx.sampleRate} Hz (há conversão). Iguale na Configuração de Áudio e MIDI do Mac.`);
@@ -847,9 +847,9 @@
   async function checkLevels({ f1 = 15, f2 = 22000, out = AP.outCh, label = '' } = {}) {
     const a = st.audio; if (!a) throw new Error('ative o áudio primeiro.');
     if (a.rec) throw new Error('aguarde a medição terminar.');
-    stopLive(); vuReset(a); lockAudio(true); const prev = a.route; routeOut(out);
+    const tocava = stopGen(); stopLive(); vuReset(a); lockAudio(true); const prev = a.route; routeOut(out);
     try {
-      setStatus(`Checando níveis${label ? ' — ' + label : ''}: silêncio, medindo o ruído…`);
+      setStatus(`Checando níveis${label ? ' — ' + label : ''}: silêncio, medindo o ruído…`); if (tocava) await sleep(1500); // deixa o som do gerador sumir da sala
       a.rec = { mic: [], ref: [] }; await sleep(1000); const quiet = a.rec; a.rec = null;
       const T = 1.5, sw = D.logSweep(a.fs, T, f1, f2), buf = a.ctx.createBuffer(1, sw.length, a.fs); buf.copyToChannel(sw, 0);
       setStatus(`Checando níveis${label ? ' — ' + label : ''}: tocando sweep curto…`);
@@ -896,7 +896,7 @@
   }
   function setOutLevel(db) { $('outLvl').value = Math.max(-40, Math.min(0, Math.round(db))); $('outLvl').dispatchEvent(new Event('input')); }
 
-  function lockAudio(on) { for (const id of [...AUDIO_IDS, 'btnAudio', 'btnDetect', 'btnTest', 'btnFind', 'btnLevels', 'btnVuCheck', 'btnPink']) $(id).disabled = on || (id === 'outDev' && !canSink) || (['btnTest', 'btnFind', 'btnLevels', 'btnVuCheck', 'btnPink'].includes(id) && !st.audio); }
+  function lockAudio(on) { if (on) stopGen(); for (const id of [...AUDIO_IDS, 'btnAudio', 'btnDetect', 'btnTest', 'btnFind', 'btnLevels', 'btnVuCheck', 'btnPink', 'btnRg']) $(id).disabled = on || (id === 'outDev' && !canSink) || (['btnTest', 'btnFind', 'btnLevels', 'btnVuCheck', 'btnPink', 'btnRg'].includes(id) && !st.audio); }
   // Nível de saída: o controle da placa e os botões − / + do ruído rosa mostram e mudam o mesmo valor
   function levelUi() {
     const v = num('outLvl'), off = val('liveSrc') === 'none'; // sinal externo: o app não toca nada
@@ -915,11 +915,53 @@
     for (const c of chans) a.out.connect(a.outMerger, 0, c);
     a.route = spec;
   }
+  // ---------------- Gerador de ruído em banda ----------------
+  // Tem nível próprio e vai direto ao canal de saída: não passa pela referência nem muda o nível das medições. Qualquer medição, teste ou sinal do app o desliga.
+  const RG_HZ = [20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000]; // terços de oitava (IEC 61260)
+  const rgTxt = f => String(+f.toFixed(f < 100 ? 1 : 0)).replace('.', ',') + ' Hz';
+  let rgFc = 1000;
+  function rgUi() { // campos → tela; valor inválido volta ao anterior
+    const v = parseFloat($('rgHz').value); if (v > 0) rgFc = Math.max(20, Math.min(20000, v)); $('rgHz').value = +rgFc.toFixed(1);
+    const near = RG_HZ.reduce((b, f, i) => Math.abs(Math.log(f / rgFc)) < Math.abs(Math.log(RG_HZ[b] / rgFc)) ? i : b, 0), db = num('rgLvl'), [lo, hi] = D.bandEdges(rgFc, +val('rgW')), on = !!st.gen;
+    $('rgF').value = near; $('rgF').setAttribute('aria-valuetext', rgTxt(rgFc));
+    $('rgLvlV').textContent = String(db).replace('-', '−'); $('rgLvl').setAttribute('aria-valuetext', `${db} dB`);
+    putText($('rgInfo'), `Faixa: ${rgTxt(lo)} a ${rgTxt(hi)}`);
+    if ($('btnRg').dataset.on !== String(on)) { $('btnRg').dataset.on = on; $('btnRg').className = (on ? 'stop' : 'go') + ' full'; $('btnRg').innerHTML = on ? ic('stop') + 'Desligar gerador' : ic('speaker') + 'Ligar gerador'; }
+  }
+  const rgStatus = () => setStatus(`Gerador ligado: ${rgTxt(rgFc)}, ${String(num('rgLvl')).replace('-', '−')} dB`);
+  function rgRoute() {
+    const a = st.audio, g = st.gen; if (!a || !g) return; g.lvl.disconnect();
+    for (const c of AP.outCh === 'lr' || !AP.outCh ? [0, 1] : [Math.min(+AP.outCh, a.nOut - 1)]) g.lvl.connect(a.outMerger, 0, c);
+  }
+  function rgFade(v, s) { const t = st.audio.ctx.currentTime; try { v.fade.gain.cancelScheduledValues(t); v.fade.gain.setTargetAtTime(0, t, s / 4); v.src.stop(t + s * 2); } catch (e) { /* já parado */ } }
+  function rgPlay(subida) { // troca o ruído com transição suave
+    const a = st.audio, g = st.gen, x = D.bandNoise(a.fs, rgFc, +val('rgW')), buf = a.ctx.createBuffer(1, x.length, a.fs); buf.copyToChannel(x, 0);
+    const v = { src: a.ctx.createBufferSource(), fade: a.ctx.createGain() }, t = a.ctx.currentTime;
+    v.src.buffer = buf; v.src.loop = true; v.fade.gain.setValueAtTime(0, t); v.fade.gain.linearRampToValueAtTime(1, t + subida); v.src.connect(v.fade); v.fade.connect(g.lvl); v.src.start();
+    if (g.v) rgFade(g.v, 0.1); g.v = v;
+  }
+  function startGen() {
+    const a = st.audio; if (!a) return;
+    if (st.busy || a.rec || a.splRun) { toast('Aguarde a medição terminar.'); return; }
+    if (st.live && st.live.kind !== 'none') stopLive();
+    st.gen = { lvl: a.ctx.createGain(), v: null }; st.gen.lvl.gain.value = Math.pow(10, num('rgLvl') / 20);
+    rgRoute(); rgPlay(0.5); rgUi(); rgStatus();
+  }
+  function stopGen() { // devolve true se estava tocando
+    clearTimeout(stopGen.t); const g = st.gen; if (!g) return false;
+    if (g.v) rgFade(g.v, 0.05); st.gen = null; rgUi(); setStatus('Gerador desligado'); return true;
+  }
+  function rgChange() { rgUi(); save(); if (!st.gen) return; clearTimeout(stopGen.t); stopGen.t = setTimeout(() => { if (st.gen) { rgPlay(0.1); rgStatus(); } }, 120); } // espera o controle parar
+  $('btnRg').onclick = () => st.gen ? stopGen() : startGen();
+  $('rgF').oninput = () => { $('rgHz').value = RG_HZ[+$('rgF').value]; rgChange(); };
+  $('rgHz').onchange = $('rgW').onchange = rgChange;
+  $('rgLvl').oninput = () => { rgUi(); save(); if (st.gen) { st.gen.lvl.gain.setTargetAtTime(Math.pow(10, num('rgLvl') / 20), st.audio.ctx.currentTime, 0.03); rgStatus(); } };
+
   function stopAudio() {
-    stopLive();
+    stopGen(); stopLive();
     const a = st.audio; if (!a) return;
     a.stream.getTracks().forEach(t => t.stop()); a.ctx.close(); st.audio = null; splT0 = 0;
-    $('btnAudio').textContent = 'Ativar áudio'; $('btnAudio').className = 'pri full'; $('btnMeasure').disabled = true; $('btnPink').disabled = true; $('btnTest').disabled = true; $('btnFind').disabled = true; $('btnLevels').disabled = true; $('btnVuCheck').disabled = true; $('audioInfo').textContent = ''; setStatus('Parado');
+    $('btnAudio').textContent = 'Ativar áudio'; $('btnAudio').className = 'pri full'; $('btnMeasure').disabled = true; $('btnPink').disabled = true; $('btnTest').disabled = true; $('btnFind').disabled = true; $('btnLevels').disabled = true; $('btnVuCheck').disabled = true; $('btnRg').disabled = true; $('audioInfo').textContent = ''; setStatus('Parado');
   }
   // ---------------- VU de microfone e referência ----------------
   // Limites iguais aos de checkLevels: microfone ideal entre -20 e -6 dBFS e saturado acima de -1; loopback sem sinal abaixo de -50 e saturado acima de -0,5.
@@ -1022,7 +1064,7 @@
   async function splCalibrate() {
     const a = st.audio, ref = val('splRef'), tone = /^\d+$/.test(ref), w = ref === 'C' ? 'C' : 'A', lido = parseFloat($('splRead').value);
     if (!a) throw new Error('ative o áudio primeiro.'); if (a.rec || st.busy) throw new Error('aguarde a medição terminar.');
-    if (tone && st.live && st.live.kind !== 'none') throw new Error('desligue o sinal do app: só o calibrador pode tocar.');
+    if (tone && (st.gen || st.live && st.live.kind !== 'none')) throw new Error('desligue o sinal do app: só o calibrador pode tocar.');
     if (!tone && !(lido >= 30 && lido <= 140)) throw new Error('digite a leitura do decibelímetro, entre 30 e 140 dB.');
     const run = a.splRun = { M: splNew(a, 4096), raw: [], lv: [], pk: 0, w }, seg = tone ? 4 : 8;
     try {
@@ -1126,6 +1168,7 @@
     const a = st.audio, fs = a.fs, kind = val('liveSrc') || 'pink'; vuReset(a);
     let src = null, fade = null;
     if (kind !== 'none') {
+      stopGen();
       const sig = kind === 'file' ? music : { data: D.pinkNoise(fs), fs };
       const buf = a.ctx.createBuffer(1, sig.data.length, sig.fs); buf.copyToChannel(sig.data, 0);
       src = a.ctx.createBufferSource(); src.buffer = buf; src.loop = true; fade = a.ctx.createGain(); // entra em 0,5 s, sem susto
@@ -1175,6 +1218,7 @@
     try {
       let src = null;
       if (!st.live) { // toca ruído rosa só para achar o atraso
+        stopGen();
         const noise = D.pinkNoise(a.fs), buf = a.ctx.createBuffer(1, noise.length, a.fs); buf.copyToChannel(noise, 0);
         routeOut(AP.outCh); src = a.ctx.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(a.out); src.start();
         setStatus('Delay finder: tocando ruído rosa…'); await sleep(2000);
@@ -1525,7 +1569,7 @@
   AUDIO_IDS.forEach(id => $(id).onchange = () => {
     AP[id] = $(id).value; saveAP(); syncLiveUi();
     if (!st.audio) return;
-    if (id === 'outCh') routeOut(AP.outCh); else startAudio().catch(audioError);
+    if (id === 'outCh') { routeOut(AP.outCh); rgRoute(); } else startAudio().catch(audioError);
   });
   $('outLvl').oninput = () => { levelUi(); if (st.audio) st.audio.out.gain.value = Math.pow(10, num('outLvl') / 20); save(); };
   const cap = document.createElement('button'); cap.id = 'btnCapture'; cap.className = 'full'; cap.innerHTML = ic('camera') + 'Capturar curva atual'; cap.style.display = 'none';
@@ -1701,14 +1745,14 @@
   // As seções continuam as mesmas (mesmos ids e código); aqui elas só são agrupadas em passos numerados, um conjunto por modo.
   const STEPS = {
     room: [
-      { id: 'equip', t: 'Equipamento', secs: ['sec-audio', 'sec-mic', 'sec-proc'] },
+      { id: 'equip', t: 'Equipamento', secs: ['sec-audio', 'sec-gen', 'sec-mic', 'sec-proc'] },
       { id: 'medir', t: 'Medir', secs: ['sec-sig', 'sec-spl'] },
       { id: 'analisar', t: 'Analisar', secs: ['sec-meas', 'sec-smaart', 'sec-q', 'sec-crit'] },
       { id: 'corrigir', t: 'Corrigir', secs: ['sec-target', 'sec-autoeq'] },
       { id: 'exportar', t: 'Exportar e conferir', secs: ['sec-export', 'sec-check'] },
     ],
     xover: [
-      { id: 'equip', t: 'Equipamento e sistema', secs: ['sec-audio', 'sec-mic', 'sec-proc', 'sec-xo1'] },
+      { id: 'equip', t: 'Equipamento e sistema', secs: ['sec-audio', 'sec-gen', 'sec-mic', 'sec-proc', 'sec-xo1'] },
       { id: 'vias', t: 'Medir cada via', secs: ['sec-xo2'] },
       { id: 'calc', t: 'Calcular, verificar e exportar', secs: ['sec-xo3'] },
       { id: 'apoio', t: 'Apoio: medições, qualidade e alvo', secs: ['sec-meas', 'sec-q', 'sec-crit', 'sec-target'], extra: true },
@@ -1815,14 +1859,14 @@
   }
   function applyProject(p) {
     if (!p || p.format !== PROJ_FORMAT) throw new Error('não é um arquivo de projeto do TargetTune');
-    if (st.live) stopLive?.(); closeToast(); // o "Desfazer" pendente era do projeto anterior
+    stopGen(); if (st.live) stopLive?.(); closeToast(); // o "Desfazer" pendente era do projeto anterior
     for (const [k, v] of Object.entries(p.settings || {})) { const e = $(k); if (!e) continue; if (e.type === 'checkbox') e.checked = v; else e.value = v; }
     const d = p.data || {};
     st.meas = (d.meas || []).map(m => ({ ...m, db: Float64Array.from(m.db), ir: m.ir ? Float64Array.from(m.ir) : undefined }));
     st.active = d.active; st.cal = d.cal || null; st.corr = d.corr || null; st.house = d.house || null; st.filters = d.filters || []; st.range = d.range || null;
     st.eqBasis = d.eqBasis; st.eqFor = d.eqFor; nextColor = d.nextColor || 0; calGrid = null; qCache.clear(); st.y = null;
     st.projectName = p.name || ''; showProjectName();
-    setSig(val('sig') === 'live' ? 'live' : 'sweep'); applyProc(); levelUi();
+    setSig(val('sig') === 'live' ? 'live' : 'sweep'); applyProc(); levelUi(); rgUi();
     syncTabs(); syncLiveUi(); irCache.clear(); splRefUi(); drawSpl(); st.det = null; st.fitOld = null; $('btnFitUndo').hidden = true; $('fitInfo').textContent = '';
     if (window.XO) window.XO.restore(p.xover);
     renderList(); renderTable(); calInfoTxt(); houseInfoTxt(); micInfoTxt(); save(); setMode(p.mode === 'xover' ? 'xover' : 'room');
@@ -1860,7 +1904,7 @@
       if (confirm('Salvar o projeto atual antes de começar um novo?\n\nOK = salvar primeiro · Cancelar = não salvar')) { await saveProject().catch(e => toast('Não salvou: ' + e.message, { err: true })); }
       if (!confirm('Começar um projeto novo?\n\nSerão apagadas todas as medições, filtros de EQ, o crossover e os cálculos. Os ajustes da placa de áudio e de medição continuam.')) return;
     }
-    if (st.live) stopLive?.(); closeToast();
+    stopGen(); if (st.live) stopLive?.(); closeToast();
     st.meas = []; st.active = null; st.filters = []; st.range = null; st.eqBasis = undefined; st.eqFor = undefined; st.y = null; nextColor = 0; qCache.clear();
     st.projectName = ''; showProjectName(); $('mName').value = 'Posição 1';
     if (window.XO) window.XO.reset();
@@ -1951,7 +1995,7 @@
   document.addEventListener('change', a11yAgenda);
   a11yAgenda();
   // ---------------- Inicialização ----------------
-  load(); setSig(val('sig') === 'live' ? 'live' : 'sweep'); applyProc(); levelUi();
+  load(); setSig(val('sig') === 'live' ? 'live' : 'sweep'); applyProc(); levelUi(); rgUi();
   buildLegend(); renderList(); renderTable(); calInfoTxt(); houseInfoTxt(); micInfoTxt(); syncTabs(); syncLiveUi(); showProjectName(); splRefUi();
   buildSteps(st.mode === 'xover' ? 'xover' : 'room');
   fillChannels(2, 2); $('srSel').value = AP.srSel;

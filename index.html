@@ -356,7 +356,7 @@
   <div id="steps"></div>
   <div id="secHold" hidden>
   <details open id="sec-audio">
-    <summary><h3>Placa de áudio e gerador</h3></summary>
+    <summary><h3>Placa de áudio</h3></summary>
     <div>
       <label class="f full" for="inDev">Placa de entrada (microfone)</label>
       <select id="inDev" class="full"></select>
@@ -378,6 +378,23 @@
       <div class="meter"><b id="inMeter"></b></div>
       <div class="hint" id="inPeak">Pico de entrada: —</div>
       <div class="hint" id="audioInfo" style="white-space:pre-line"></div>
+    </div>
+  </details>
+
+  <details open id="sec-gen">
+    <summary><h3>Gerador de ruído</h3></summary>
+    <div>
+      <label class="f" for="rgHz">Frequência (Hz)</label>
+      <input id="rgHz" type="number" min="20" max="20000" step="any" value="1000">
+      <input id="rgF" class="full" type="range" min="0" max="30" step="1" value="17" aria-label="Frequência, em terços de oitava">
+      <label class="f" for="rgW">Largura da faixa</label>
+      <select id="rgW"><option value="1">1 oitava</option><option value="0.3333333333333333" selected>1/3 de oitava</option><option value="0.16666666666666666">1/6 de oitava</option></select>
+      <label class="f" for="rgLvl">Nível do ruído (dB)</label>
+      <div class="row"><input id="rgLvl" type="range" min="-60" max="0" value="-30" style="flex:1"><span id="rgLvlV">−30</span></div>
+      <div class="hint full" id="rgInfo"></div>
+      <button id="btnRg" class="go full" disabled><svg class="ic" aria-hidden="true"><use href="#i-speaker"/></svg>Ligar gerador</button>
+      <div class="hint full">Toca no canal de saída escolhido acima. O nível é só do gerador e não muda o das medições. Comece baixo: graves fortes podem danificar drivers de agudos.</div>
+      <div class="hint full room-only">Para ver no RTA: no passo 2, abra <b>Ruído rosa (tempo real)</b>, escolha <i>Sinal: Nenhum (sinal externo)</i> e clique em <b>Ouvir sinal externo</b>.</div>
     </div>
   </details>
 
@@ -664,8 +681,8 @@
 </div>
 <input type="file" id="fileIn"accept=".txt,.csv,.frd,.cal" hidden>
 <div class="toast" id="toast"><span id="toastMsg" role="status"></span><button id="toastUndo" type="button" hidden>Desfazer</button><button id="toastX" type="button" aria-label="Fechar aviso">✕</button></div>
-<script src="dsp.js?v=1.32.0"></script>
-<script src="app.js?v=1.32.0"></script>
-<script src="xover.js?v=1.32.0"></script>
+<script src="dsp.js?v=1.33.0"></script>
+<script src="app.js?v=1.33.0"></script>
+<script src="xover.js?v=1.33.0"></script>
 </body>
 </html>

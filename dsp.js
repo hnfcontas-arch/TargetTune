@@ -68,6 +68,21 @@
     return out;
   }
 
+  // Ruído em banda (gerador): espectro rosa só entre as bordas da faixa, periódico (loop perfeito, ~10 s) e com o mesmo RMS (−18 dBFS) em qualquer frequência.
+  const bandEdges = (fc, oct) => [Math.max(20, fc * Math.pow(2, -oct / 2)), Math.min(20000, fc * Math.pow(2, oct / 2))];
+  function bandNoise(fs, fc, oct, n = nextPow2(fs * 10), seed = 12345) {
+    let s = seed; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296), [lo, hi] = bandEdges(fc, oct);
+    const re = new Float64Array(n), im = new Float64Array(n);
+    for (let k = Math.ceil(lo * n / fs); k <= Math.min(hi * n / fs, n / 2 - 1); k++) {
+      const a = 1 / Math.sqrt(k), ph = 2 * Math.PI * rnd();
+      re[k] = a * Math.cos(ph); im[k] = a * Math.sin(ph); re[n - k] = re[k]; im[n - k] = -im[k];
+    }
+    fft(re, im, true);
+    let e = 0; for (let i = 0; i < n; i++) e += re[i] * re[i];
+    const g = Math.pow(10, -18 / 20) / Math.sqrt(e / n), out = new Float32Array(n); for (let i = 0; i < n; i++) out[i] = re[i] * g;
+    return out;
+  }
+
   // ---------- Deconvolução dual-canal (medição y, referência x) → resposta ao impulso ----------
   function deconvolve(y, x, fs, f1 = 20, f2 = 20000) {
     const N = nextPow2(Math.max(y.length, x.length) * 2);
@@ -1810,7 +1825,7 @@
     return { frac, level: frac > 0.5 ? 'err' : 'warn', bands: bandsBelow(bad, grid, a, b), cause, bad };
   }
 
-  const api = { parseSmaart, smaartToGrid, compareTraces, cohAlert, weightDb, splMeter, toneCheck, MULTI_WIN,tfPlan, tfReset, tfAdd, tfRead, bandPower, bandCenters, groupDelay, unwrapPhase, octaveIR, envelopeIR, peakDb, schroederDb, stiFromIR, averageTraces, timeShift, compareFilterResponse, quantizePeq, fdwLength, arrivalIndex, onsetIndex, smoothCx, binsToGridCx, positionReport, fft, nextPow2, logGrid, GRID, PPO, logSweep, pinkNoise, deconvolve, windowIR, powerToGrid, irToResponse,
+  const api = { parseSmaart, smaartToGrid, compareTraces, cohAlert, weightDb, splMeter, toneCheck, MULTI_WIN,tfPlan, tfReset, tfAdd, tfRead, bandPower, bandCenters, groupDelay, unwrapPhase, octaveIR, envelopeIR, peakDb, schroederDb, stiFromIR, averageTraces, timeShift, compareFilterResponse, quantizePeq, fdwLength, arrivalIndex, onsetIndex, smoothCx, binsToGridCx, positionReport, fft, nextPow2, logGrid, GRID, PPO, logSweep, pinkNoise, bandNoise, bandEdges, deconvolve, windowIR, powerToGrid, irToResponse,
     smooth, varFrac, resampleToGrid, parseFreqTable, parseCxTable, importCx, targetShape, autoLevel, harmLimit, fitTarget, biquad, filterDb, eqDb, autoEQ, maxQ, naturalLow, tailFalling,
     exportAPO, exportText, exportCamilla, exportBiquads, exportResponse, fdwResponse, xoSections, sectionsCx, deembed, designCrossover, designMulti, mergePositions, explainXover, cxDb, exportXoverText, exportXoverCamilla, PA2, PROCESSORS, exportProcXover, exportProcRoom, q2bw, bw2q, exportPA2Xover, exportPA2Room, analyzeSweep, assess, findNulls, findReflections, roomModes, median };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DSP = api;

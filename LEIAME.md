@@ -42,6 +42,13 @@ Dois gráficos, um embaixo do outro, no mesmo eixo de frequência:
   - Têm fase: medições por sweep, capturas do ruído rosa feitas a partir desta versão e arquivos importados com coluna de fase. Arquivos só de magnitude e médias de posições não têm fase, e o gráfico diz isso em vez de inventar uma.
 - Abas do gráfico de baixo: Fase, Impulso, RTA, Espectrograma, Coerência, Comparar, Filtros e Qualidade. O botão **Como ler** explica a aba aberta e lista os atalhos.
 
+## Novidades da versão 1.33.0
+- **Gerador de ruído** (passo 1, abaixo da placa de áudio, nos modos Sala e Vias). Toca ruído só na faixa escolhida: frequência de 20 Hz a 20 kHz (digitada ou no controle, em terços de oitava), largura de 1, 1/3 ou 1/6 de oitava e nível de −60 a 0 dB.
+  - O nível é só do gerador e não muda o das medições. O volume elétrico (RMS) é o mesmo em qualquer frequência: −18 dBFS com o nível em 0 dB.
+  - Toca no *Canal de saída* do passo 1 e entra aos poucos. Medir, testar a saída, checar níveis ou ligar o ruído rosa o desliga.
+  - Para vê-lo no RTA (modo Sala): no passo 2, abra *Ruído rosa (tempo real)*, escolha *Sinal: Nenhum (sinal externo)* e clique em *Ouvir sinal externo*.
+  - Comece com o nível baixo. Graves fortes num driver de agudos podem danificá-lo.
+
 ## Novidades da versão 1.32.0
 Acessibilidade e leitura. Nenhum cálculo mudou.
 - **Tudo pelo teclado.** O nome da medição virou botão. Com o foco num gráfico (modo Sala), as setas movem o cursor (Shift: 1 oitava), Home e End vão às pontas e Enter fixa um ponto. O anel de foco aparece também nos seletores, e o foco não se perde mais ao editar ou excluir.
@@ -195,7 +202,7 @@ Os atalhos podem ser desligados no painel *Como ler*.
 - A curva em tempo real aparece no tema claro (antes era branca sobre branco).
 - Esconder *Medição* com *Prevista* ligada não trava mais o gráfico.
 ## Fluxo de uso
-1. **Placa de áudio e gerador**: configure a placa (veja abaixo) e clique em *Ativar áudio*. Ajuste o *Nível de saída* para o pico de entrada ficar entre -20 e -6 dBFS.
+1. **Placa de áudio**: configure a placa (veja abaixo) e clique em *Ativar áudio*. Ajuste o *Nível de saída* para o pico de entrada ficar entre -20 e -6 dBFS.
    - **VU no topo da tela**: duas barrinhas de LED, **M** (microfone) e **R** (referência). Verde até −6 dBFS, amarelo acima disso e o último LED vermelho quando satura. O vermelho fica aceso até clicar em *Zerar picos* ou começar outra medição.
    - **Clique no VU** para abrir o painel de níveis: valor em dBFS e um check de cada entrada (bom, baixo, alto, saturado, sem sinal). Ligue o ruído rosa e ajuste o ganho olhando o painel. No modo Sala, o botão *Checar níveis* também está ali. `Esc` ou ✕ fecha.
    - Com referência **interna**, a barra R mostra o sinal digital do próprio app, que só aparece quando ele toca algo. Com **cabo (loopback)**, mostra o que chega na entrada de referência.
