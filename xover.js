@@ -3,6 +3,7 @@
   'use strict';
   const A = window.AEQ, D = A.D, G = A.G, $ = A.$;
   const FONT = A.FONT;
+  const WAY_DASH = [null, [10, 3], [2, 3], [12, 3, 2, 3]]; // além da cor, um traço por via (WCAG 1.4.1)
   const WAY_COLORS = ['#ff6b8b', '#7aa7ff', '#5fd3c6', '#c792ea']; // cores de dados (DESIGN.md), sem o azul de ação nem o âmbar do EQ
   const KINDS = {
     sub: { label: 'Subwoofer', safeLo: 20, safeHi: 200, f1: 15, f2: 2000 },
@@ -75,7 +76,8 @@
     const a = A.audio, n = a ? a.nOut : 2;
     return `<option value="lr" ${cur === 'lr' ? 'selected' : ''}>L+R (o DSP separa as vias)</option>` + Array.from({ length: n }, (_, i) => `<option value="${i}" ${String(cur) === String(i) ? 'selected' : ''}>Saída ${i + 1}</option>`).join('');
   }
-  function renderSetup() {
+  function renderSetup() { keepFocus(drawSetup); }
+  function drawSetup() {
     const P = $('xoSetup');
     let h = `
       <label class="f">Ambiente</label><select data-k="env">${opt(ENV, xo.env)}</select>
@@ -114,7 +116,7 @@
       else if (k === 'env') { xo.env = v; xo.delayRange = ENV[v].delay; }
       else xo[k] = v;
       if (k === 'xoTarget' || k === 'asym') res = null;
-      fitProc(); save(); renderSetup(); render(); A.redraw();
+      fitProc(); save(); depois(() => { renderSetup(); render(); A.redraw(); });
     });
     P.querySelectorAll('.waycard').forEach(card => {
       const w = xo.ways[+card.dataset.w];
@@ -123,7 +125,7 @@
         if (f === 'kind') { const nw = makeWay(v, xo.nWays); Object.assign(w, { kind: v, safeLo: nw.safeLo, safeHi: nw.safeHi, f1: nw.f1, prot: nw.prot, name: w.name || nw.name }); }
         else if (f.startsWith('low.')) { w.low = { ...(w.low || {}), [f.slice(4)]: v }; res = null; }
         else if (f.startsWith('prot.')) w.prot[f.slice(5)] = v; else w[f] = v;
-        save(); renderSetup(); render(); A.redraw();
+        save(); depois(() => { renderSetup(); render(); A.redraw(); });
       });
     });
   }
@@ -189,7 +191,7 @@
     P.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => levelWay(+b.dataset.lv));
     P.querySelectorAll('[data-imp]').forEach(b => b.onclick = () => importWay(+b.dataset.imp));
     P.querySelectorAll('[data-dc],[data-lo]').forEach(inp => inp.onchange = () => { const m = meas(+(inp.dataset.dc || inp.dataset.lo)); if (!m) return;
-      if (inp.dataset.dc) m.dComp = +inp.value || 0; else m.lvlOff = +inp.value || 0; res = null; A.save(); save(); render(); A.redraw(); });
+      if (inp.dataset.dc) m.dComp = +inp.value || 0; else m.lvlOff = +inp.value || 0; res = null; A.save(); save(); depois(() => { render(); A.redraw(); }); });
     const ok = $('xoImpOk'); if (ok) ok.onchange = () => { xo.importOk = ok.checked; res = null; save(); render(); };
     if (lvl) { const d = document.createElement('div'); d.className = 'full'; P.appendChild(d); A.renderLevels(d, lvl.r); d.insertAdjacentHTML('afterbegin', `<div class="hint">Checagem de níveis — via ${xo.ways[lvl.i] ? xo.ways[lvl.i].name : ''}</div>`); }
     P.querySelectorAll('[data-u]').forEach(s => s.onchange = () => { if (s.value) { const w = xo.ways[+s.dataset.u], m = meas(+s.value); setId(w, +s.value); if (m) m.xoRange = wayRange(w, m); res = null; save(); render(); A.redraw(); } });
@@ -211,7 +213,7 @@
         xo.importOk = false; // cada arquivo novo exige confirmar de novo referência de tempo e escala
         m.xoRange = wayRange(w, m); A.addMeasurement(m); setId(w, m.id); res = null; save(); render(); A.redraw();
         A.toast(r.warn.length ? '⚠ Importada com avisos: veja abaixo da via.' : `Importada: ${A.fmtHz(r.band[0])}–${A.fmtHz(r.band[1])} Hz, com fase.`);
-      } catch (e) { A.toast('Não deu para importar: ' + e.message); }
+      } catch (e) { A.toast('Não deu para importar: ' + e.message, { err: true }); }
     };
     inp.click();
   }
@@ -224,7 +226,7 @@
     if (w.kind === 'tweeter' && prot === 'nenhum' && w.f1 < 1500 && !confirm('ATENÇÃO: agudo sem filtro de proteção. Continuar mesmo assim?')) return;
     busy = true;
     try { lvl = { i, r: await A.checkLevels({ f1: +w.f1 || 15, f2: KINDS[w.kind].f2, out: w.out, label: w.name }) }; }
-    catch (e) { A.toast('Checar níveis: ' + e.message); }
+    catch (e) { A.toast('Checar níveis: ' + e.message, { err: true }); }
     busy = false; renderMeasure();
   }
   // A14: sweep de controle — mede de novo a primeira via medida no app, depois de todas as outras, e compara o tempo de chegada.
@@ -259,7 +261,7 @@
       const dt = D.timeShift({ ...m0.cx, fs: m0.fs }, { ...m1.cx, fs: m1.fs }, lo, hi, G);
       const ctl = { ids: list.map(x => x.m.id).join(','), dtMs: dt, name: w.name, t: Date.now() }; if (at) (xo.ctl ||= {})[at] = ctl; else xo.control = ctl; res = null; save();
       A.setStatus(`Sweep de controle: ${dt >= 0 ? '+' : ''}${dt.toFixed(3)} ms ${Math.abs(dt) <= CTL_TOL_MS ? '(estável)' : '(MUDOU)'}`);
-    } catch (e) { A.toast('Erro: ' + e.message); console.error(e); } finally { busy = false; }
+    } catch (e) { A.toast('Erro: ' + e.message, { err: true }); console.error(e); } finally { busy = false; }
     render(); A.redraw();
   }
   async function measureWay(i) {
@@ -278,7 +280,7 @@
       A.addMeasurement(m); setId(w, m.id, at); res = null; save();
       const q = A.quality(m);
       A.setStatus(`Via ${w.name} medida · índice de qualidade ${q.score}/100` + (q.score < 50 ? ' — refaça a medição antes de calcular' : ''));
-    } catch (e) { A.toast('Erro: ' + e.message); console.error(e); }
+    } catch (e) { A.toast('Erro: ' + e.message, { err: true }); console.error(e); }
     busy = false; render(); A.redraw();
   }
 
@@ -347,7 +349,7 @@
       problems.push(...res.reflWarn.map(r => r.text), ...soft); res.soft = soft;
       res.problems = problems; res.blocking = blocking.length > 0; res.colors = WAY_COLORS;
       A.setStatus(`Crossover calculado em ${((performance.now() - t0) / 1000).toFixed(1)} s · planura prevista ±${flatAll().toFixed(1).replace('.', ',')} dB${res.multi ? ` (média de ${res.multi.n} posições)` : ''}`);
-    } catch (e) { A.toast('Erro no cálculo: ' + e.message); console.error(e); }
+    } catch (e) { A.toast('Erro no cálculo: ' + e.message, { err: true }); console.error(e); }
     $('xoCalcBtn').disabled = false; render(); A.redraw();
   }
 
@@ -361,7 +363,7 @@
     const rec = await A.recordSweeps({ f1: 15, f2: 22000, out: 'lr', label: 'sistema completo' });
     const m = A.processSweep({ ...rec, name: 'Sistema completo (verificação)' }); m.session = sessionId;
     A.addMeasurement(m); xo.verifyId = m.id; save(); render(); A.redraw();
-    } catch (e) { A.toast('Erro: ' + e.message); console.error(e); } finally { busy = false; }
+    } catch (e) { A.toast('Erro: ' + e.message, { err: true }); console.error(e); } finally { busy = false; }
   }
   function verifyReport() {
     const m = meas(xo.verifyId); if (!m || !res) return null;
@@ -530,14 +532,14 @@
   function renderFooter() {
     const P = $('xoFooter');
     const c = (v, d) => v.toFixed(d).replace('.', ',');
-    if (!res) { P.innerHTML = `<div class="eqbar"><b>Ajuste das vias</b><span class="count">Responda o questionário, meça cada via e clique em <b>Calcular</b>.</span></div>`; return; }
+    if (!res) { P.innerHTML = `<div class="eqbar"><h2>Ajuste das vias</h2><span class="count">Responda o questionário, meça cada via e clique em <b>Calcular</b>.</span></div>`; return; }
     const dmax = Math.max(...res.ways.map(w => w.delayMs)), inv = res.ways.filter(w => w.pol < 0).length, vr = verifyReport();
     let h = `<div class="ftop"><div class="kpis" role="group" aria-label="Resultado do crossover">
       <div class="kpi-t main"><span class="lab">Planura prevista da soma (RMS)</span><span class="val">±${c(flatAll(), 1)} <small>dB</small>${vr ? ` <span class="delta ${vr.ok ? 'good' : 'bad'}" title="Desvio RMS entre a soma medida e a prevista">medição difere ${c(vr.rms, 1)} dB</span>` : ''}</span><span class="sub">${xo.nWays} vias · lado ${xo.side}${res.multi ? ` · média de ${res.multi.n} posições` : ''}</span></div>
       <div class="kpi-t"><span class="lab">Maior delay</span><span class="val">${c(dmax, 2)} <small>ms</small></span><span class="sub">${c(dmax * 34.3, 1)} cm (ms × 34,3)</span></div>
       <div class="kpi-t"><span class="lab">Polaridade</span><span class="val txt" style="${inv ? 'color:var(--warn)' : ''}">${inv ? `${inv} via${inv > 1 ? 's' : ''} invertida${inv > 1 ? 's' : ''}` : 'todas normais'}</span><span class="sub">confira no processador</span></div>
       <div class="kpi-t"><span class="lab">Avisos</span><span class="val">${(res.problems || []).length}</span><span class="sub">${(res.problems || []).length ? 'veja no passo 3' : 'nenhum'}</span></div>
-    </div><div class="eqbar"><b>Ajuste das vias</b><span class="ftools"><button data-foot type="button" aria-expanded="${document.body.classList.contains('footopen')}" title="Esconde o gráfico de baixo para caber a tabela inteira (Esc volta)"><span class="ft-off">Ver todas as vias</span><span class="ft-on">Voltar ao tamanho normal</span></button></span></div></div>
+    </div><div class="eqbar"><h2>Ajuste das vias</h2><span class="ftools"><button data-foot type="button" aria-expanded="${document.body.classList.contains('footopen')}" title="Esconde o gráfico de baixo para caber a tabela inteira (Esc volta)"><span class="ft-off">Ver todas as vias</span><span class="ft-on">Voltar ao tamanho normal</span></button></span></div></div>
       <table><thead><tr><th></th><th style="text-align:left">Via</th><th>Passa-altas</th><th>Passa-baixas</th><th>Ganho</th><th>Delay</th><th>Polaridade</th><th style="text-align:left">EQ paramétrico</th></tr></thead><tbody>`;
     res.ways.forEach((w, k) => {
       h += `<tr><td><i class="sw" style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${A.ink(WAY_COLORS[k])}"></i></td><td style="text-align:left"><b>${w.name}</b></td>
@@ -548,7 +550,18 @@
     });
     P.innerHTML = h + '</tbody></table><div class="hint" style="padding:6px 12px">O motivo de cada valor está no passo 3, no painel da direita.</div>';
   }
-  function render() { renderMeasure(); renderCalc(); renderFooter(); }
+  // Os painéis são recriados a cada mudança: devolve o foco ao controle equivalente
+  function keepFocus(fn) {
+    const a = document.activeElement, host = a && a.closest('#xoSetup, #xoMeasure, #xoCalc, #xoFooter'); let sel = null;
+    if (host) {
+      const at = [...a.attributes].filter(x => x.name.startsWith('data-')), card = a.closest('[data-w]');
+      if (at.length) sel = `#${host.id} ${card ? `[data-w="${card.dataset.w}"] ` : ''}${at.map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join('')}`; else if (a.id && !a.id.startsWith('campo-')) sel = '#' + a.id;
+    }
+    fn(); if (sel && !a.isConnected) { const e = document.querySelector(sel); if (e) e.focus({ preventScroll: true }); }
+  }
+  // Com Tab, o "change" chega antes de o foco andar: redesenha só depois, senão o próximo campo já não existe
+  const depois = fn => setTimeout(fn, 0);
+  function render() { keepFocus(() => { renderMeasure(); renderCalc(); renderFooter(); }); }
 
   // ---------------- Gráficos ----------------
   function wayDb(k) { // resposta medida (calibrada e sem a proteção), para exibição
@@ -567,27 +580,29 @@
     const [y0, y1] = A.st.yXo, { X, Y } = A.freqAxes(ctx, w, h, y0, y1, 5);
     const shape = xoShape(); // o mesmo alvo usado no cálculo
     A.curve(ctx, X, Y, res && res.target ? res.target : shape.map(v => v + ref), A.C.target, 1.3, [6, 4]);
-    raws.forEach((r, k) => r && A.curve(ctx, X, Y, r, WAY_COLORS[k] + (res ? '55' : 'ff'), res ? 1 : 1.6, res ? [3, 3] : null));
+    raws.forEach((r, k) => r && A.curve(ctx, X, Y, r, WAY_COLORS[k] + (res ? '55' : 'ff'), res ? 1 : 1.6, res ? [3, 3] : WAY_DASH[k]));
     if (res) {
-      res.procs.forEach((p, k) => A.curve(ctx, X, Y, D.smooth(D.cxDb(p.re, p.im), 12, G), WAY_COLORS[k], 1.8));
+      res.procs.forEach((p, k) => A.curve(ctx, X, Y, D.smooth(D.cxDb(p.re, p.im), 12, G), WAY_COLORS[k], 1.8, WAY_DASH[k]));
       A.curve(ctx, X, Y, D.smooth(D.cxDb(res.sum.re, res.sum.im), 12, G), '#ffffff', 2.4);
       const vr = verifyReport(); if (vr) A.curve(ctx, X, Y, vr.v, '#4cc38a', 2);
       ctx.font = '11px ' + FONT;
       res.pairs.forEach(p => { ctx.strokeStyle = '#ffffff55'; ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(X(p.fc), 10); ctx.lineTo(X(p.fc), h - 22); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = '#e6e9ef'; ctx.textAlign = 'center'; ctx.fillText(`${A.fmtHz(p.fc)} Hz`, X(p.fc), h - 40); });
     }
     // legenda
-    const items = xo.ways.map((wy, k) => [wy.name, WAY_COLORS[k]]).concat([['Alvo', A.C.target]], res ? [['Soma prevista', '#fff']] : [], verifyReport() ? [['Soma medida', '#4cc38a']] : []);
-    ctx.font = '12px ' + FONT; ctx.textAlign = 'left'; let x = w - 14 - items.reduce((s, [t]) => s + ctx.measureText(t).width + 26, 0);
-    items.forEach(([t, c]) => { ctx.fillStyle = c; ctx.fillRect(x, 14, 14, 3); ctx.fillStyle = '#e6e9ef'; ctx.fillText(t, x + 18, 19); x += ctx.measureText(t).width + 26; });
+    const items = xo.ways.map((wy, k) => [wy.name, WAY_COLORS[k], WAY_DASH[k]]).concat([['Alvo', A.C.target, [6, 4]]], res ? [['Soma prevista', '#fff']] : [], verifyReport() ? [['Soma medida', '#4cc38a']] : []);
+    ctx.font = '12px ' + FONT; ctx.textAlign = 'left'; let x = w - 14 - items.reduce((s, [t]) => s + ctx.measureText(t).width + 42, 0);
+    items.forEach(([t, c, dash]) => { ctx.strokeStyle = c; ctx.lineWidth = 2.5; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(x, 15.5); ctx.lineTo(x + 28, 15.5); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = '#e6e9ef'; ctx.fillText(t, x + 33, 19); x += ctx.measureText(t).width + 42; });
     if (!raws.some(Boolean)) { ctx.fillStyle = A.C.axis; ctx.textAlign = 'center'; ctx.fillText('Meça cada via (passo 2) ou use a simulação de demonstração.', w / 2, h / 2); }
   }
   let lowerView = 'phase';
-  $('bottom').addEventListener('click', () => { if (A.st.mode === 'xover') { lowerView = lowerView === 'phase' ? 'ir' : 'phase'; drawBottom(); } });
+  function toggleLower() { lowerView = lowerView === 'phase' ? 'ir' : 'phase'; const b = $('xoLow'); b.dataset.v = lowerView; b.textContent = lowerView === 'ir' ? 'Ver fase' : 'Ver impulso'; drawBottom(); }
+  $('bottom').addEventListener('click', () => { if (A.st.mode === 'xover') toggleLower(); });
+  $('xoLow').onclick = toggleLower;
   function drawImpulses() {
     const { ctx, w, h } = A.setupCanvas($('bottom')), PAD = A.PAD, ar = arrivals(res ? 0 : cur);
     ctx.fillStyle = '#16181d'; ctx.fillRect(0, 0, w, h); ctx.font = '11px ' + FONT; ctx.fillStyle = A.C.axis; ctx.textAlign = 'left';
     const list = ar ? ar.list.filter(x => x.ir) : [];
-    if (list.length < 2) { ctx.textAlign = 'center'; ctx.fillText(ar ? 'O impulso só fica guardado enquanto a página está aberta: meça as vias de novo para vê-lo. Os atrasos indicados continuam valendo. (clique para voltar à fase)' : 'Impulso das vias: meça pelo menos 2 vias (clique para voltar à fase).', w / 2, h / 2); return; }
+    if (list.length < 2) { ctx.textAlign = 'center'; ctx.fillText(ar ? 'O impulso só fica guardado enquanto a página está aberta: meça as vias de novo para vê-lo. Os atrasos indicados continuam valendo.' : 'Impulso das vias: meça pelo menos 2 vias.', w / 2, h / 2); return; }
     const del = k => res && res.ways[k] ? res.ways[k].delayMs : null;
     const ends = list.flatMap(x => [x.t, x.t + (del(x.i) || 0)]);
     const t0 = Math.min(...ends) - 0.8, t1 = Math.max(...ends) + 1.6;
@@ -613,7 +628,7 @@
       ctx.fillStyle = '#16181de6'; ctx.fillRect(lx, y - 10, tw, 13); ctx.fillStyle = WAY_COLORS[mk.x.i]; ctx.textAlign = 'left'; ctx.fillText(mk.lab, lx + 4, y);
     });
     ctx.restore(); ctx.fillStyle = A.C.axis; ctx.textAlign = 'left';
-    A.chartTitle(ctx, `Impulso das vias — linha cheia: chegada medida${res ? ' · tracejada: depois do delay calculado' : ''} · picos separados por ${fmtMs(ar.spread)} ms (informativo) · clique para ver a fase`, PAD.l + 4, 18);
+    A.chartTitle(ctx, `Impulso das vias — linha cheia: chegada medida${res ? ' · tracejada: depois do delay calculado' : ''} · picos separados por ${fmtMs(ar.spread)} ms (informativo)`, PAD.l + 4, 18);
     if (!ar.sameSession) { ctx.fillStyle = '#f25f5c'; ctx.fillText('Atenção: vias medidas em sessões diferentes, a comparação de tempo não vale', PAD.l + 4, 32); }
   }
   function drawBottom() {
@@ -621,19 +636,19 @@
     const { ctx, w, h } = A.setupCanvas($('bottom'));
     const { X, Y } = A.freqAxes(ctx, w, h, -180, 180, 90, v => A.menos(v) + '°', '');
     ctx.font = '11px ' + FONT; ctx.fillStyle = A.C.axis; ctx.textAlign = 'left';
-    A.chartTitle(ctx, (res ? 'Fase de cada via após o ajuste. Fases sobrepostas no corte = soma coerente.' : 'Fase de cada via (após calcular).') + ' Clique para ver o impulso e os atrasos das vias.', 56, 22);
+    A.chartTitle(ctx, res ? 'Fase de cada via após o ajuste. Fases sobrepostas no corte = soma coerente.' : 'Fase de cada via (após calcular)', 56, 22);
     if (!res) return;
     const sm = res.procs.map(p => ({ re: D.smooth(Array.from(p.re), 0), im: p.im }));
     res.procs.forEach((p, k) => {
       const mag = D.cxDb(p.re, p.im), mx = Math.max(...mag.filter((_, i) => G[i] > 20 && G[i] < 20000));
-      ctx.strokeStyle = WAY_COLORS[k]; ctx.lineWidth = 1.6; ctx.beginPath(); let prev = null;
+      ctx.strokeStyle = WAY_COLORS[k]; ctx.lineWidth = 1.6; ctx.setLineDash(WAY_DASH[k] || []); ctx.beginPath(); let prev = null;
       for (let i = 0; i < G.length; i++) {
         if (G[i] < 20 || G[i] > 20000 || mag[i] < mx - 24) { prev = null; continue; }
         const ph = Math.atan2(p.im[i], p.re[i]) * 180 / Math.PI, x = X(G[i]), y = Y(ph);
         if (prev === null || Math.abs(ph - prev) > 180) ctx.moveTo(x, y); else ctx.lineTo(x, y);
         prev = ph;
       }
-      ctx.stroke();
+      ctx.stroke(); ctx.setLineDash([]);
     });
     void sm;
     res.pairs.forEach(p => { ctx.strokeStyle = '#ffffff55'; ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(X(p.fc), 10); ctx.lineTo(X(p.fc), h - 22); ctx.stroke(); ctx.setLineDash([]); });

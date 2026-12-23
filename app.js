@@ -4,7 +4,9 @@
   const D = window.DSP, G = D.GRID, $ = id => document.getElementById(id);
   // Cores dos gráficos (DESIGN.md): reservadas para dados. Não usam o azul de ação, o verde de "previsto" nem o âmbar do EQ.
   const COLORS = ['#ff6b8b', '#7aa7ff', '#c792ea', '#5fd3c6', '#f0a6ca', '#b8c4ff', '#e8a87c', '#9ad1ff'];
-  const C = { target: '#e6e9ef', eq: '#f5c451', pred: '#4cc38a', grid: '#262b35', gridMajor: '#343b48', gridMinor: '#1f242c', axis: '#9aa3b2', bg: '#16181d' };
+  const C = { target: '#e6e9ef', eq: '#f5c451', pred: '#4cc38a', coh: '#b9e03a', grid: '#262b35', gridMajor: '#343b48', gridMinor: '#1f242c', axis: '#9aa3b2', bg: '#16181d' };
+  // Além da cor, cada medição que não é a ativa tem um traço (WCAG 1.4.1). A ativa é sempre contínua e mais grossa.
+  const DASH = [[9, 3], [2, 3], [14, 3, 2, 3], [5, 2]], dashOf = m => { m.dk ??= st.meas.filter(x => x.dk !== undefined).length % DASH.length; return m.id === st.active ? null : DASH[m.dk]; }; // m.dk fica gravado: o traço não muda se outra medição for excluída
   const FONT = '"Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
   // Tema claro/escuro. Os gráficos são desenhados com as cores do tema escuro; no claro, ink() traduz cada cor:
   // cinzas têm a luminosidade invertida (fundo escuro → branco, texto claro → escuro) e cores de dados escurecem até L 42%,
@@ -38,8 +40,9 @@
   const menos = v => (v < 0 ? '−' : '') + Math.abs(v); // sinal de menos tipográfico
   // título dentro do gráfico com fundo, para não se misturar às curvas
   function chartTitle(ctx, text, x, y) {
-    const tw = ctx.measureText(text).width, col = ctx.fillStyle, al = ctx.textAlign;
-    ctx.textAlign = 'left'; ctx.fillStyle = '#16181dd9'; ctx.fillRect(x - 4, y - 12, tw + 8, 16); ctx.fillStyle = col; ctx.fillText(text, x, y); ctx.textAlign = al;
+    if (ctx.canvas.id === 'bottom') { const mx = ctx.canvas.clientWidth - x - 165, t0 = text; while (text.length > 12 && ctx.measureText(text).width > mx) text = t0.slice(0, text.length - 2).trimEnd() + '…'; } // à direita fica o seletor do gráfico
+    const tw = ctx.measureText(text).width, al = ctx.textAlign;
+    ctx.textAlign = 'left'; ctx.fillStyle = '#16181dd9'; ctx.fillRect(x - 4, y - 12, tw + 8, 16); ctx.fillStyle = C.axis; ctx.fillText(text, x, y); ctx.textAlign = al; // C.axis e não ctx.fillStyle: a cor lida do canvas já passou por ink()
   }
 
   // ---------------- Estado ----------------
@@ -80,7 +83,26 @@
   }
 
   // ---------------- Utilidades ----------------
-  const toast = msg => { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 2600); };
+  // Aviso: 6 s na tela (8 s com "Desfazer"); erro fica até fechar. O tempo para enquanto o mouse ou o foco está no aviso.
+  let undos = [], toastErr = false, toastDe = null;
+  function toast(msg, { err = false } = {}) {
+    const t = $('toast'), m = $('toastMsg'); toastErr = err; m.setAttribute('role', err ? 'alert' : 'status'); m.textContent = msg;
+    t.classList.toggle('err', err); t.classList.add('on'); $('toastUndo').hidden = !undos.length; toastTimer();
+  }
+  function toastTimer() { clearTimeout(toast.h); if (!toastErr) toast.h = setTimeout(closeToast, undos.length ? 8000 : 6000); }
+  function closeToast() {
+    const t = $('toast'), dentro = t.contains(document.activeElement); clearTimeout(toast.h); undos = []; toastErr = false;
+    t.classList.remove('on'); $('toastMsg').textContent = ''; $('toastUndo').hidden = true;
+    if (dentro && toastDe && toastDe.isConnected) toastDe.focus();
+  }
+  // Exclusões seguidas se acumulam: "Desfazer" devolve todas, da última para a primeira
+  function offerUndo(msg, fn) { undos.push(fn); toast(undos.length > 1 ? `${undos.length} itens excluídos.` : msg); }
+  function runUndo() { const l = undos.reverse(); undos = []; const ok = l.map(f => f() !== false).every(Boolean); closeToast(); toast(ok ? 'Exclusão desfeita.' : 'Os filtros foram recalculados depois da exclusão: não dá para devolver o filtro antigo.'); }
+  $('toastUndo').textContent = `Desfazer (${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'}Z)`;
+  $('toastUndo').onclick = runUndo; $('toastX').onclick = closeToast;
+  $('toast').addEventListener('mouseenter', () => clearTimeout(toast.h)); $('toast').addEventListener('mouseleave', () => $('toast').classList.contains('on') && toastTimer());
+  $('toast').addEventListener('focusin', e => { clearTimeout(toast.h); if (!$('toast').contains(e.relatedTarget)) toastDe = e.relatedTarget; });
+  $('toast').addEventListener('focusout', e => { if (!$('toast').contains(e.relatedTarget) && $('toast').classList.contains('on')) toastTimer(); });
   const setStatus = s => { $('status').textContent = s; $('status').title = s; };
   const ic = name => `<svg class="ic" aria-hidden="true"><use href="#i-${name}"/></svg>`; // ícones do sprite em index.html
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -264,11 +286,11 @@
     if (st.show.coh && cohTop) {
       const hq = (h - PAD.t - PAD.b) / 4, Yc = v => PAD.t + (1 - v) * hq, bl = num('cohBlank');
       ctx.strokeStyle = C.gridMajor; ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(PAD.l, Yc(0)); ctx.lineTo(w - PAD.r, Yc(0)); ctx.stroke(); ctx.setLineDash([]);
-      curve(ctx, X, Yc, cohTop, '#2dd4bfaa', 1.2); if (bl > 0) { ctx.strokeStyle = '#2dd4bf66'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(PAD.l, Yc(bl)); ctx.lineTo(w - PAD.r, Yc(bl)); ctx.stroke(); ctx.setLineDash([]); }
+      curve(ctx, X, Yc, cohTop, C.coh + 'cc', 1.4, [2, 2]); if (bl > 0) { ctx.strokeStyle = C.coh + '66'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(PAD.l, Yc(bl)); ctx.lineTo(w - PAD.r, Yc(bl)); ctx.stroke(); ctx.setLineDash([]); }
     }
     series.o = [];
     if (st.show.meas) for (const mm of st.meas) if (mm.visible && mm.id !== st.active) {
-      const off = ovOff(mm, m), v = D.smooth(measDb(mm), sv, G).map(x => x + off); series.o.push({ name: mm.name, color: mm.color, v, off }); curve(ctx, X, Y, blank(v, mm.coh), mm.color + 'cc', 1.5);
+      const off = ovOff(mm, m), v = D.smooth(measDb(mm), sv, G).map(x => x + off); series.o.push({ name: mm.name, color: mm.color, v, off, dash: dashOf(mm) }); curve(ctx, X, Y, blank(v, mm.coh), mm.color + 'cc', 1.5, dashOf(mm));
     }
     const mSm = m ? D.smooth(measDb(m), sv, G).map(v => v + manOff(m)) : null;
     if (m && st.show.meas) { series.m = mSm; curve(ctx, X, Y, blank(mSm, m.coh), m.color, 2.4); }
@@ -304,8 +326,8 @@
     const el = $('ovList'), s = lastTop.series, rows = [...(s.m ? [{ name: m.name, color: m.color, v: s.m, off: manOff(m), on: true }] : []), ...s.o];
     st.names = rows; el.hidden = !val('ovNames') || rows.length < 2; if (el.hidden) return;
     const nMax = Math.max(2, Math.min(12, Math.floor((lastTop.h - 150) / 18))); // cabe abaixo da legenda
-    const key = JSON.stringify([nMax, isLight(), rows.map(r => [r.name, r.color, r.off.toFixed(1)])]); if (el.dataset.key === key) return; el.dataset.key = key;
-    el.replaceChildren(...rows.slice(0, nMax).map(r => { const d = document.createElement('div'), i = document.createElement('i'), n = document.createElement('span'), v = document.createElement('b'); i.style.background = ink(r.color); n.textContent = r.name + (Math.abs(r.off) >= 0.05 ? ` (${r.off > 0 ? '+' : '−'}${Math.abs(r.off).toFixed(1).replace('.', ',')} dB)` : ''); if (r.on) d.className = 'on'; d.append(i, n, v); return d; }));
+    const key = JSON.stringify([nMax, isLight(), rows.map(r => [r.name, r.color, r.off.toFixed(1), r.dash])]); if (el.dataset.key === key) return; el.dataset.key = key;
+    el.replaceChildren(...rows.slice(0, nMax).map(r => { const d = document.createElement('div'), i = document.createElement('i'), n = document.createElement('span'), v = document.createElement('b'); i.innerHTML = `<svg width="30" height="4" aria-hidden="true"><path d="M0 2H30" stroke="${ink(r.color)}" stroke-width="${r.on ? 3 : 2}" stroke-dasharray="${(r.dash || []).join(' ')}"/></svg>`; n.textContent = r.name + (Math.abs(r.off) >= 0.05 ? ` (${r.off > 0 ? '+' : '−'}${Math.abs(r.off).toFixed(1).replace('.', ',')} dB)` : ''); if (r.on) d.className = 'on'; d.append(i, n, v); return d; }));
     if (rows.length > nMax) { const d = document.createElement('div'); d.textContent = `e mais ${rows.length - nMax}`; el.append(d); }
   }
   // Aviso de coerência baixa: no tempo real (revisto a cada 2 s, para não piscar) e na medição ativa que tenha coerência
@@ -335,7 +357,7 @@
       const s = D.smoothCx(cx.re, cx.im, sv, G); let mx = -1e9; G.forEach((f, i) => { if (f >= 20 && f <= 20000) mx = Math.max(mx, db[i]); });
       const v = mode === 'gd' ? D.groupDelay(s, 6, G) : D.unwrapPhase(s, F0, G); return v.map((x, i) => db[i] < mx - 40 || (coh && coh[i] < Math.max(bl, 0)) ? NaN : x);
     };
-    for (const mm of st.meas) { if (!mm.visible || mm === m) continue; const p = phaseOf(mm); if (p) rows.push([mm.name, calc(p, D.cxDb(p.re, p.im), mm.coh), mm.color + '88', 1]); }
+    for (const mm of st.meas) { if (!mm.visible || mm === m) continue; const p = phaseOf(mm); if (p) rows.push([mm.name, calc(p, D.cxDb(p.re, p.im), mm.coh), mm.color + 'aa', 1.2, dashOf(mm)]); }
     const p = phaseOf(m);
     if (p) { const db = D.cxDb(p.re, p.im); rows.push([m.name, calc(p, db, m.coh), m.color, 1.8]);
       if (eqOn && st.show.pred) { const f = D.sectionsCx(st.filters.filter(x => x.enabled !== false).map(x => D.biquad(x.type, x.fc, x.gain, x.q, FS)), FS, G);
@@ -360,17 +382,21 @@
     const plot = (cx, mag, color, width, dash, alphaOf, coh) => { // fase embrulhada; some onde a magnitude está 40 dB abaixo do máximo (sem sinal útil)
       let mx = -1e9; for (let i = 0; i < G.length; i++) if (G[i] >= 20 && G[i] <= 20000) mx = Math.max(mx, mag[i]);
       ctx.lineWidth = width; ctx.setLineDash(dash || []); let prev = null;
+      if (!alphaOf) { ctx.strokeStyle = color; ctx.beginPath(); } // um traçado só: por segmentos, o tracejado não aparecia
       for (let i = 1; i < G.length; i++) {
         if (G[i - 1] < 20 || G[i] > 20000 || mag[i] < mx - 40 || (coh && coh[i] < num('cohBlank'))) { prev = null; continue; }
         const ph = Math.atan2(cx.im[i], cx.re[i]) * 180 / Math.PI;
-        if (prev !== null && Math.abs(ph - prev) < 180) { ctx.strokeStyle = alphaOf ? color.replace('A', alphaOf(i).toFixed(2)) : color; ctx.beginPath(); ctx.moveTo(X(G[i - 1]), Y(prev)); ctx.lineTo(X(G[i]), Y(ph)); ctx.stroke(); }
+        const liga = prev !== null && Math.abs(ph - prev) < 180;
+        if (!alphaOf) ctx[liga ? 'lineTo' : 'moveTo'](X(G[i]), Y(ph));
+        else if (liga) { ctx.strokeStyle = color.replace('A', alphaOf(i).toFixed(2)); ctx.beginPath(); ctx.moveTo(X(G[i - 1]), Y(prev)); ctx.lineTo(X(G[i]), Y(ph)); ctx.stroke(); }
         prev = ph;
       }
+      if (!alphaOf) ctx.stroke();
       ctx.setLineDash([]);
     };
     const sm = cx => sv ? D.smoothCx(cx.re, cx.im, sv, G) : cx;
     let drawn = 0;
-    for (const mm of st.meas) { if (!mm.visible || mm === m) continue; const p = phaseOf(mm); if (!p) continue; plot(sm(p), D.cxDb(p.re, p.im), mm.color + '88', 1, null, null, mm.coh); drawn++; }
+    for (const mm of st.meas) { if (!mm.visible || mm === m) continue; const p = phaseOf(mm); if (!p) continue; plot(sm(p), D.cxDb(p.re, p.im), mm.color + 'aa', 1.2, dashOf(mm), null, mm.coh); drawn++; }
     const p = phaseOf(m);
     if (p) {
       const s = sm(p); plot(s, D.cxDb(p.re, p.im), m.color, 1.8, null, null, m.coh); drawn++;
@@ -464,7 +490,7 @@
       if (q.thdR) { line(-20 * Math.log10(c.maxThd / 100), '#f5a52488'); curve(ctx, X, Y, Array.from(q.thdR, cl), '#f5a524', 1.5, null, 20, D.harmLimit(m.band ? m.band[1] : 22000) / 2); items.push(['Distorção: dB abaixo da fundamental (20 dB = 10%)', '#f5a524']); }
       if (q.repStd) { curve(ctx, X, Y, Array.from(q.repStd, v => cl(v * 10)), '#a78bfa', 1.3); items.push(['Dif. entre repetições ×10 dB', '#a78bfa']); }
       if (m.spatialStd) { curve(ctx, X, Y, Array.from(m.spatialStd, v => cl(v * 10)), '#f472b6', 1.3); items.push(['Desvio entre posições ×10 dB', '#f472b6']); }
-      if (m.coh) { curve(ctx, X, Y, Array.from(m.coh, v => cl(v * 100)), '#2dd4bf', 1.3); items.push(['Coerência ×100', '#2dd4bf']); }
+      if (m.coh) { curve(ctx, X, Y, Array.from(m.coh, v => cl(v * 100)), C.coh, 1.3); items.push(['Coerência ×100', C.coh]); }
       for (let i = 0; i < G.length - 1; i++) { if (G[i] < 20 || G[i] > 20000) continue; const v = a.weight[i];
         ctx.fillStyle = `hsl(${Math.round(120 * v)},70%,45%)`; ctx.fillRect(X(G[i]), h - PAD.b - 7, X(G[i + 1]) - X(G[i]) + 0.5, 7); }
       items.push(['Faixa inferior: confiança usada no EQ (vermelho → verde)', '#8d96a7']);
@@ -492,9 +518,9 @@
     if (st.lower === 'coh') {
       const { X, Y } = freqAxes(ctx, w, h, 0, 1, 0.25, v => v.toFixed(2).replace('.', ','), '');
       const co = st.live && st.live.coh ? st.live.coh : m && m.coh;
-      let others = 0; for (const x of st.meas) if (x.visible && x.coh && x.coh !== co) { curve(ctx, X, Y, x.coh, x.color + 'bb', 1.2); others++; }
+      let others = 0; for (const x of st.meas) if (x.visible && x.coh && x.coh !== co) { curve(ctx, X, Y, x.coh, x.color + 'bb', 1.2, dashOf(x)); others++; }
       { const y = Y(cohThr()); ctx.strokeStyle = '#f5a524'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(w - PAD.r, y); ctx.stroke(); ctx.setLineDash([]); }
-      if (co) { curve(ctx, X, Y, co, st.live || !others ? '#2dd4bf' : m.color, 1.8); lowRead = i => `coerência ${co[i].toFixed(2).replace('.', ',')}`; }
+      if (co) { curve(ctx, X, Y, co, st.live || !others ? C.coh : m.color, 1.8); lowRead = i => `coerência ${co[i].toFixed(2).replace('.', ',')}`; }
       else if (!others) { ctx.fillStyle = C.axis; ctx.textAlign = 'center'; ctx.fillText('Coerência (0–1): aparece no tempo real, nas curvas capturadas dele e nas importadas do Smaart.', w / 2, h / 2); }
       return;
     }
@@ -520,13 +546,13 @@
     const ref = st.meas.find(x => String(x.id) === $('cmpRef').value), sv = smoothArg(val('smView')), rows = [];
     if (ref) {
       const sm = x => D.smooth(measDb(x), sv, G).map(v => v + manOff(x)), base = sm(ref), [a, b] = val('tType') === 'sub' ? [gi(30), gi(120)] : [gi(200), gi(8000)];
-      const add = (name, db, coh, color, lw) => { let off = 0; if (val('cmpNorm')) { for (let i = a; i <= b; i++) off += db[i] - base[i]; off /= b - a + 1; } rows.push([name, blank(db.map((v, i) => v - base[i] - off), coh), color, lw, off]); };
-      for (const x of st.meas) if (x !== ref && (x.visible || x === m)) add(x.name, sm(x), x.coh, x.color, x === m ? 2 : 1.2);
+      const add = (name, db, coh, color, lw, dash) => { let off = 0; if (val('cmpNorm')) { for (let i = a; i <= b; i++) off += db[i] - base[i]; off /= b - a + 1; } rows.push([name, blank(db.map((v, i) => v - base[i] - off), coh), color, lw, off, dash]); };
+      for (const x of st.meas) if (x !== ref && (x.visible || x === m)) add(x.name, sm(x), x.coh, x.color, x === m ? 2 : 1.2, dashOf(x));
       if (st.live && st.live.tf) add('tempo real', st.live.tf, st.live.coh, '#ffffff', 2);
     }
     const { X, Y } = freqAxes(ctx, w, h, -18, 18, 6, v => (v > 0 ? '+' : '') + menos(v));
     ctx.strokeStyle = C.target; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(PAD.l, Y(0)); ctx.lineTo(w - PAD.r, Y(0)); ctx.stroke(); ctx.setLineDash([]);
-    ctx.save(); ctx.beginPath(); ctx.rect(PAD.l, PAD.t, w - PAD.l - PAD.r, h - PAD.t - PAD.b); ctx.clip(); for (const [, v, c, lw] of rows) curve(ctx, X, Y, v, c, lw); ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.rect(PAD.l, PAD.t, w - PAD.l - PAD.r, h - PAD.t - PAD.b); ctx.clip(); for (const [, v, c, lw, , dash] of rows) curve(ctx, X, Y, v, c, lw, dash || null); ctx.restore();
     ctx.font = '11px ' + FONT; ctx.textAlign = 'left'; ctx.fillStyle = C.axis;
     if (ref) chartTitle(ctx, `Diferença para "${ref.name}" (linha do zero)`, PAD.l + 4, 16);
     if (!rows.length) { ctx.textAlign = 'center'; ctx.fillStyle = C.axis; ctx.fillText(ref ? 'Marque outra medição na lista ou ligue o tempo real para comparar.' : 'Escolha a medição de referência no canto deste gráfico (ou tecle Q para usar a ativa).', w / 2, h / 2); }
@@ -555,7 +581,7 @@
 
   // ---------------- Legenda, leitura do cursor, zoom ----------------
   function buildLegend() {
-    const m = activeMeas(), items = [['meas', 'Medição', m ? m.color : COLORS[0]], ['target', 'Alvo', C.target, 'dash'], ['eq', 'EQ', C.eq], ['pred', 'Prevista', C.pred], ['coh', 'Coerência', '#2dd4bf']];
+    const m = activeMeas(), items = [['meas', 'Medição', m ? m.color : COLORS[0]], ['target', 'Alvo', C.target, 'dash'], ['eq', 'EQ', C.eq], ['pred', 'Prevista', C.pred], ['coh', 'Coerência', C.coh, 'dot']];
     $('legend').innerHTML = items.map(([k, n, c, dash]) => `<label><input type="checkbox" data-k="${k}" ${st.show[k] ? 'checked' : ''}><i class="${dash || ''}" style="--c:${ink(c)}"></i>${n}</label>`).join('');
     $('legend').querySelectorAll('input').forEach(i => i.onchange = () => { st.show[i.dataset.k] = i.checked; drawTop(); });
   }
@@ -577,19 +603,36 @@
     if (st.lockF) { const j = gi(st.lockF), oct = Math.log2(f / st.lockF), k = s.l ? 'l' : s.m ? 'm' : null; lin.push(`fixo em ${fmtHz(st.lockF).replace('.', ',')} Hz: ${k ? `${k === 'l' ? 'tempo real' : 'medição'} ${v(s[k][j])} dB, Δ ${s[k][i] - s[k][j] >= 0 ? '+' : ''}${v(s[k][i] - s[k][j])} dB, ` : ''}${oct >= 0 ? '+' : ''}${oct.toFixed(2).replace('.', ',')} oitava`); }
     putText($('readout'), lin.filter(Boolean).join('\n'));
   }
+  const cursorOn = id => st.mode !== 'xover' && (id === 'top' || freqLow());
+  const fixar = f => { if (f) { st.lockF = st.lockF && Math.abs(Math.log2(f / st.lockF)) < 0.03 ? null : f; placeLock(); } };
+  const sayCursor = (cv, f) => { cv.setAttribute('aria-valuenow', Math.round(f)); cv.setAttribute('aria-valuetext', $('readout').textContent.replace(/k Hz/g, ' quilohertz').replace(/\n/g, '. ') || `${Math.round(f)} Hz`); };
   for (const id of ['top', 'bottom']) {
     $(id).addEventListener('mousemove', e => { if (st.mode === 'xover') return; readCursor(id === 'bottom' && !freqLow() ? null : cursF(e)); });
     $(id).addEventListener('mouseleave', () => readCursor(null));
-    $(id).addEventListener('click', e => { if (!(e.ctrlKey || e.metaKey) || st.mode === 'xover' || (id === 'bottom' && !freqLow())) return; const f = cursF(e); if (f) { st.lockF = st.lockF && Math.abs(Math.log2(f / st.lockF)) < 0.03 ? null : f; placeLock(); } });
+    $(id).addEventListener('click', e => { if (!(e.ctrlKey || e.metaKey) || st.mode === 'xover' || (id === 'bottom' && !freqLow())) return; fixar(cursF(e)); });
+    // Teclado: setas andam 1/12 de oitava (Shift: 1 oitava), Home/End vão às pontas, Enter fixa o cursor
+    $(id).addEventListener('keydown', e => {
+      if (e.ctrlKey || e.metaKey || e.altKey || !cursorOn(id)) return;
+      const n = Math.round(D.PPO / 12), k = { ArrowRight: n, ArrowUp: n, ArrowLeft: -n, ArrowDown: -n, PageUp: D.PPO, PageDown: -D.PPO }[e.key]; let f = st.curF || st.keyF || 1000;
+      if (k) f = G[gi(f) + (e.shiftKey && Math.abs(k) === n ? Math.sign(k) * D.PPO : k)] || (k > 0 ? 20000 : 20); else if (e.key === 'Home') f = 20; else if (e.key === 'End') f = 20000; else if (e.key !== 'Enter') return;
+      e.preventDefault(); st.keyF = f = Math.min(20000, Math.max(20, f)); if (e.key === 'Enter') fixar(f); readCursor(f); sayCursor($(id), f);
+    });
+    $(id).addEventListener('focus', () => { if (cursorOn(id) && $(id).matches(':focus-visible')) { const f = st.keyF || 1000; readCursor(f); sayCursor($(id), f); } });
+    $(id).addEventListener('blur', () => readCursor(null));
+  }
+  // Escala vertical: a roda do mouse e os botões usam a mesma função, nos dois modos
+  const yKey = () => st.mode === 'xover' ? 'yXo' : 'y', empilhado = matchMedia('(max-width:900px), (max-height:500px)'); // mesma condição do CSS
+  function zoomY(k, pan = 0) {
+    const y = st[yKey()]; if (!y) return; const [a, b] = y, span = b - a, c = (a + b) / 2 + pan * span, ns = k === 1 ? span : Math.max(10, Math.min(150, span * k));
+    st[yKey()] = [c - ns / 2, c + ns / 2]; drawTop();
   }
   $('top').addEventListener('wheel', e => {
-    e.preventDefault(); if (!st.y) return;
-    const [a, b] = st.y, span = b - a;
-    if (e.shiftKey || e.ctrlKey) { const c = (a + b) / 2, ns = Math.max(10, Math.min(150, span * (e.deltaY > 0 ? 1.15 : 0.87))); st.y = [c - ns / 2, c + ns / 2]; }
-    else { const d = Math.sign(e.deltaY) * span * 0.05; st.y = [a - d, b - d]; }
-    drawTop();
+    const zoom = e.shiftKey || e.ctrlKey; if (empilhado.matches && !zoom) return; // tela empilhada: a roda rola a página
+    e.preventDefault(); if (zoom) zoomY((e.deltaY || e.deltaX) > 0 ? 1.15 : 0.87); else zoomY(1, -Math.sign(e.deltaY) * 0.05);
   }, { passive: false });
-  $('top').addEventListener('dblclick', () => { st.y = null; drawTop(); });
+  const resetY = () => { st[yKey()] = null; drawTop(); };
+  $('top').addEventListener('dblclick', resetY);
+  $('zoomCtl').onclick = e => { const b = e.target.closest('button'); if (b) ({ in: () => zoomY(0.8), out: () => zoomY(1.25), up: () => zoomY(1, 0.1), down: () => zoomY(1, -0.1), reset: resetY })[b.dataset.z](); };
 
   // ---------------- Lista de medições ----------------
   function fillFcSelects() {
@@ -610,21 +653,37 @@
   }
   function renderList() {
     fillFcSelects();
-    const L = $('mList');
+    const L = $('mList'), a = document.activeElement, linha = L.contains(a) && a.closest('[data-mid]'), foco = linha && [linha.dataset.mid, a.dataset.a]; // o foco volta ao mesmo botão
     if (!st.meas.length) { L.innerHTML = '<div class="hint">Nenhuma medição ainda. Meça, importe um .txt (REW/OSM) ou use a sala de demonstração.</div>'; return; }
     L.innerHTML = '';
     for (const m of st.meas) {
-      const d = document.createElement('div'), bad = cohOf(m); d.className = 'item' + (m.id === st.active ? ' active' : ''); if (bad) d.title = `Coerência baixa: ${cohBands(bad)}. ${COH_CAUSE[bad.cause]}`;
-      d.innerHTML = `<input type="checkbox" ${m.visible ? 'checked' : ''} title="mostrar / incluir na média"><input type="color" class="sw" value="${m.color}" title="cor da curva" aria-label="Cor da curva"><span title="clique para tornar ativa">${bad ? '⚠ ' : ''}${m.name}${manOff(m) ? ` (${dB(manOff(m))})` : ''}</span><button class="det${m.note ? ' has' : ''}" aria-expanded="${st.det === m.id}" title="${m.note ? 'Tem observações. ' : ''}Observações e ajuste em dB">${ic('info')}</button><button title="renomear">✎</button><button title="excluir">✕</button>`;
-      const [cb, cor, name, det, ren, del] = d.children; if (m.note) name.title = m.note;
+      const d = document.createElement('div'), bad = cohOf(m), on = m.id === st.active; d.className = 'item' + (on ? ' active' : ''); d.dataset.mid = m.id; if (bad) d.title = `Coerência baixa: ${cohBands(bad)}. ${COH_CAUSE[bad.cause]}`;
+      d.innerHTML = `<input type="checkbox" data-a="ver" ${m.visible ? 'checked' : ''}><input type="color" class="sw" data-a="cor" value="${m.color}"><button type="button" class="nm" data-a="ativa" aria-pressed="${on}">${bad ? '<svg class="gl gl-warn" role="img" aria-label="Coerência baixa:"><use href="#i-alert"/></svg>' : ''}<span></span></button><button type="button" class="det${m.note ? ' has' : ''}" data-a="det" aria-expanded="${st.det === m.id}">${ic('info')}</button><button type="button" data-a="ren">✎</button><button type="button" data-a="del">✕</button>`;
+      const [cb, cor, name, det, ren, del] = d.children, dica = (e, t, curta) => { e.setAttribute('aria-label', t); e.title = curta; };
+      name.querySelector('span').textContent = rowName(m); name.title = m.name + (on ? ' (ativa)' : ': clique para tornar ativa') + (m.note ? '\n' + m.note : '');
+      dica(cb, `Mostrar "${m.name}" e incluir na média`, 'mostrar / incluir na média'); dica(cor, `Cor da curva "${m.name}"`, 'cor da curva'); dica(ren, `Renomear "${m.name}"`, 'renomear'); dica(del, `Excluir "${m.name}"`, 'excluir');
+      dica(det, `${m.note ? 'Tem observações. ' : ''}Observações e ajuste em dB de "${m.name}"`, `${m.note ? 'Tem observações. ' : ''}Observações e ajuste em dB`);
       det.onclick = () => { st.det = st.det === m.id ? null : m.id; renderList(); if (st.det) { const t = L.querySelector('.mdet textarea'); if (t) t.focus(); } };
       cb.onchange = () => { m.visible = cb.checked; save(); drawTop(); drawBottom(); };
       cor.oninput = () => { m.color = cor.value; drawTop(); drawBottom(); }; cor.onchange = () => { save(); buildLegend(); };
       name.onclick = () => { st.active = m.id; st.y = null; renderList(); redraw(); save(); };
       ren.onclick = () => { const n = prompt('Nome da medição', m.name); if (n) { m.name = n; renderList(); save(); } };
-      del.onclick = () => { st.meas = st.meas.filter(x => x !== m); if (st.active === m.id) st.active = st.meas[0]?.id ?? null; renderList(); redraw(); save(); };
+      del.onclick = () => removeMeas(m);
       L.appendChild(d); if (st.det === m.id) L.appendChild(measDetails(m));
     }
+    if (foco) focusMeas(...foco);
+  }
+  const rowName = m => m.name + (manOff(m) ? ` (${dB(manOff(m))})` : '');
+  const focusMeas = (id, a) => { const e = $('mList').querySelector(`[data-mid="${id}"] [data-a="${a}"]`); if (e) e.focus(); return !!e; };
+  function removeMeas(m) {
+    const i = st.meas.indexOf(m), ativa = st.active === m.id, sel = ['cmpRef', 'fcOff', 'fcOn', 'smA', 'smB'].filter(id => $(id).value === String(m.id));
+    st.meas = st.meas.filter(x => x !== m); if (ativa) st.active = st.meas[0]?.id ?? null; if (st.det === m.id) st.det = null;
+    renderList(); redraw(); save();
+    const viz = st.meas[Math.min(i, st.meas.length - 1)]; if (viz) focusMeas(viz.id, 'del'); else $('btnImport').focus();
+    offerUndo(`"${m.name}" excluída.`, () => {
+      st.meas.splice(Math.min(i, st.meas.length), 0, m); if (ativa) { st.active = m.id; st.y = null; }
+      renderList(); sel.forEach(id => { $(id).value = String(m.id); }); redraw(); save(); focusMeas(m.id, 'ativa');
+    });
   }
   // Detalhes de uma medição: observações, ajuste em dB na tela e de onde ela veio
   function measDetails(m) {
@@ -634,9 +693,10 @@
       <div class="hint">O ajuste só sobe ou desce o desenho. Auto-EQ, médias, desvio do alvo e exportação usam o valor medido.</div><div class="hint" data-k="info"></div>`;
     const ta = d.querySelector('textarea'), n = d.querySelector('input'), z = d.querySelector('button'), src = { mic: 'medida neste app', avg: 'média de posições', file: 'importada', demo: 'simulada' }[m.source] || '—';
     ta.value = m.note || ''; n.value = manOff(m);
-    ta.onchange = () => { m.note = ta.value.trim() || undefined; save(); const b = d.previousElementSibling && d.previousElementSibling.querySelector('.det'); if (b) { b.classList.toggle('has', !!m.note); b.title = (m.note ? 'Tem observações. ' : '') + 'Observações e ajuste em dB'; } };
+    ta.onchange = () => { m.note = ta.value.trim() || undefined; save(); const b = d.previousElementSibling && d.previousElementSibling.querySelector('.det'); if (b) { b.classList.toggle('has', !!m.note); b.title = (m.note ? 'Tem observações. ' : '') + 'Observações e ajuste em dB'; b.setAttribute('aria-label', `${b.title} de "${m.name}"`); } };
     const put = v => { m.off = Math.max(-60, Math.min(60, Number.isFinite(v) ? v : 0)) || undefined; drawTop(); drawBottom(); };
-    n.oninput = () => put(parseFloat(n.value)); n.onchange = () => { put(parseFloat(n.value)); renderList(); save(); }; z.onclick = () => { put(0); renderList(); save(); };
+    n.oninput = () => put(parseFloat(n.value)); const nome = () => { const e = d.previousElementSibling && d.previousElementSibling.querySelector('.nm span'); if (e) e.textContent = rowName(m); n.value = manOff(m); save(); }; // só o texto: redesenhar a lista tiraria o foco daqui
+    n.onchange = () => { put(parseFloat(n.value)); nome(); }; z.onclick = () => { put(0); nome(); };
     const when = m.date ? new Date(m.date).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'data não registrada', q = m.q || {};
     d.querySelector('[data-k=info]').textContent = [src, when, m.device, m.mic, Number.isFinite(m.delayMs) ? `atraso ${n1(m.delayMs, 2)} ms` : '', Number.isFinite(q.peakIn) ? `pico ${n1(q.peakIn).replace('-', '−')} dBFS` : '', Number.isFinite(m.spl) ? `nível ${n1(m.spl)} dB(A)` : ''].filter(Boolean).join(' · ');
     return d;
@@ -741,7 +801,7 @@
       };
       if (proc.port) proc.port.onmessage = e => onBlock(e.data[0], e.data[1]);
       else proc.onaudioprocess = e => onBlock(e.inputBuffer.getChannelData(0), e.inputBuffer.getChannelData(1));
-      track.onended = () => { if (st.audio === a) { stopAudio(); toast('A placa de entrada foi desconectada.'); } };
+      track.onended = () => { if (st.audio === a) { stopAudio(); toast('A placa de entrada foi desconectada.', { err: true }); } };
       await listDevices();
       if (a.nOut <= +AP.outCh) { AP.outCh = 'lr'; toast('A saída salva não existe nesta placa. Voltei para L + R.'); }
       fillChannels(chCount, a.nOut); routeOut(AP.outCh); saveAP();
@@ -765,7 +825,7 @@
   const audioError = err => {
     const t = { NotAllowedError: 'acesso ao microfone negado. Libere no navegador e em Ajustes do Sistema › Privacidade › Microfone.', NotFoundError: 'placa não encontrada. Conecte-a e clique em Detectar placas.',
       OverconstrainedError: 'a placa de entrada salva não está conectada. Escolha outra.' }[err.name] || err.message;
-    toast('Não foi possível abrir o áudio: ' + t); setStatus('Erro de áudio'); $('audioInfo').textContent = '⚠ ' + t;
+    toast('Não foi possível abrir o áudio: ' + t, { err: true }); setStatus('Erro de áudio'); $('audioInfo').textContent = '⚠ ' + t;
   };
   // bipe de 1 kHz, 20 dB abaixo do nível de saída, só no canal escolhido
   async function testOutput() {
@@ -777,7 +837,7 @@
       for (let k = 0; k < 3; k++) { const b = t + k * 0.4; g.gain.setValueAtTime(0, b); g.gain.linearRampToValueAtTime(0.1, b + 0.02); g.gain.setValueAtTime(0.1, b + 0.2); g.gain.linearRampToValueAtTime(0, b + 0.22); }
       o.connect(g); g.connect(a.out); o.start(t); o.stop(t + 1.2);
       setStatus(`Testando ${$('outCh').selectedOptions[0].textContent}: 3 bipes`); await sleep(1500);
-      setStatus('Teste concluído. Se não ouviu, confira a placa, o canal e o volume.');
+      setStatus('Teste concluído. Sem som? Confira placa, canal e volume.');
     } finally { g.disconnect(); a.vu.mute = false; lockAudio(false); }
   }
   // ---------------- Checar níveis (como o "Check levels" do REW) ----------------
@@ -789,7 +849,7 @@
     if (a.rec) throw new Error('aguarde a medição terminar.');
     stopLive(); vuReset(a); lockAudio(true); const prev = a.route; routeOut(out);
     try {
-      setStatus(`Checando níveis${label ? ' — ' + label : ''}: ouvindo o ruído de fundo (silêncio, por favor)…`);
+      setStatus(`Checando níveis${label ? ' — ' + label : ''}: silêncio, medindo o ruído…`);
       a.rec = { mic: [], ref: [] }; await sleep(1000); const quiet = a.rec; a.rec = null;
       const T = 1.5, sw = D.logSweep(a.fs, T, f1, f2), buf = a.ctx.createBuffer(1, sw.length, a.fs); buf.copyToChannel(sw, 0);
       setStatus(`Checando níveis${label ? ' — ' + label : ''}: tocando sweep curto…`);
@@ -966,7 +1026,7 @@
     if (!tone && !(lido >= 30 && lido <= 140)) throw new Error('digite a leitura do decibelímetro, entre 30 e 140 dB.');
     const run = a.splRun = { M: splNew(a, 4096), raw: [], lv: [], pk: 0, w }, seg = tone ? 4 : 8;
     try {
-      setStatus(tone ? 'Calibrando: ouvindo o calibrador por 4 s…' : 'Calibrando: medindo o som por 8 s. Mantenha o volume constante…'); await sleep(seg * 1000 + 400);
+      setStatus(tone ? 'Calibrando: ouvindo o calibrador por 4 s…' : 'Calibrando por 8 s: mantenha o volume constante…'); await sleep(seg * 1000 + 400);
     } finally { a.splRun = null; }
     if (st.audio !== a) throw new Error('o áudio foi interrompido.');
     const r = run.M.read(w), half = run.lv.slice(Math.floor(run.lv.length / 2)).map(x => x.slow), span = Math.max(...half) - Math.min(...half);
@@ -976,11 +1036,11 @@
     if (span > (tone ? 0.5 : 3)) throw new Error(`o nível variou ${n1(span)} dB durante a leitura. ${tone ? 'Encaixe melhor o calibrador' : 'Use um som constante, como o ruído rosa'} e repita.`);
     const off = (tone ? +ref : lido) - r.leq;
     SPLC[a.inKey] = { off: +off.toFixed(2), date: new Date().toLocaleDateString('pt-BR'), how: tone ? `calibrador de ${ref} dB` : 'decibelímetro' }; splSave(); splReset();
-    setStatus(`SPL calibrado: fundo de escala da entrada = ${n1(off)} dB`); toast('SPL calibrado. Não mexa mais no ganho da placa; se mexer, calibre de novo.');
+    setStatus(`SPL calibrado: fundo de escala ${n1(off)} dB`); toast('SPL calibrado. Não mexa mais no ganho da placa; se mexer, calibre de novo.');
   }
   function splReset() { const a = st.audio; if (a && a.spl) { a.spl.reset(); a.splClip = false; } splT0 = 0; drawSpl(); }
   const splRefUi = () => { const t = /^\d+$/.test(val('splRef')); $('splReadRow').hidden = $('splReadLbl').hidden = t; putText($('splHow'), t ? 'Encaixe o microfone no calibrador, ligue-o e clique em Calibrar. Precisa ser um tom de 1 kHz.' : 'Ligue o ruído rosa, ponha o decibelímetro ao lado do microfone, digite o que ele mostra (resposta Slow) e clique em Calibrar. O erro do decibelímetro passa para cá.'); };
-  $('btnSplCal').onclick = () => splCalibrate().catch(e => { setStatus('SPL não calibrado'); toast('SPL não calibrado: ' + e.message); });
+  $('btnSplCal').onclick = () => splCalibrate().catch(e => { setStatus('SPL não calibrado'); toast('SPL não calibrado: ' + e.message, { err: true }); });
   $('btnSplClr').onclick = () => { if (st.audio && confirm('Remover a calibração de SPL desta entrada?')) { delete SPLC[st.audio.inKey]; splSave(); splReset(); } };
   $('btnSplZero').onclick = splReset; $('splRef').addEventListener('change', splRefUi); for (const id of ['splW', 'splT']) $(id).addEventListener('change', () => { splT0 = 0; drawSpl(); });
   const concat = arr => { const n = arr.reduce((s, x) => s + x.length, 0), o = new Float64Array(n); let k = 0; for (const x of arr) { o.set(x, k); k += x.length; } return o; };
@@ -1037,7 +1097,7 @@
     const m = processSweep({ ...await recordSweeps({ out: AP.outCh }), name: val('mName') });
     m.dspState = val('dspState'); m.mic = MICS[val('micSel')] || ''; addMeasurement(m); bumpName(); showDelay(m.delayMs, undefined, 'Atraso do último sweep');
     const qa = quality(m);
-    setStatus(`Medição concluída · índice de qualidade ${qa.score}/100 (${qa.rating}) · atraso ${m.delayMs.toFixed(1)} ms · pico ${m.q.peakIn.toFixed(1)} dBFS`);
+    setStatus(`Medição pronta · qualidade ${qa.score}/100 · atraso ${m.delayMs.toFixed(1)} ms · pico ${m.q.peakIn.toFixed(1)} dBFS`);
     if (qa.score < 50) st.lower = 'q'; syncTabs(); drawBottom();
   }
   function bumpName() { const n = $('mName'); const m = n.value.match(/^(.*?)(\d+)$/); if (m) n.value = m[1] + (+m[2] + 1); }
@@ -1127,7 +1187,7 @@
       showDelay(ms, r.conf, 'Delay finder');
       if (st.live) { st.live.lag = r.lag; resetLive(); }
       setStatus(`Atraso encontrado: ${ms.toFixed(2)} ms` + (r.conf < 8 ? ' (pouco confiável)' : ''));
-    } catch (e) { toast('Delay finder: ' + e.message); }
+    } catch (e) { toast('Delay finder: ' + e.message, { err: true }); }
     $('btnFind').disabled = !st.audio;
   }
   function resetLive() { const L = st.live; if (!L) return; L.n = 0; L.bands.forEach(D.tfReset); L.w = st.audio ? st.audio.w : 0; }
@@ -1197,7 +1257,7 @@
     const r = D.autoEQ(sm, target, s, G);
     st.filters = pa2Round([...manual, ...r.filters].sort((a, b) => a.fc - b.fc)); st.range = r.range; st.eqBasis = basis; st.eqFor = m.id;
     renderTable(); redraw(); save();
-    setStatus(`Auto-EQ: ${r.filters.length} filtro(s) em ${(performance.now() - t0).toFixed(0)} ms · faixa ${fmtHz(r.range[0])}–${fmtHz(r.range[1])} Hz`);
+    setStatus(`Auto-EQ: ${r.filters.length} filtro(s) · ${fmtHz(r.range[0])}–${fmtHz(r.range[1])} Hz`);
     drawBottom();
   }
   function rms(m) {
@@ -1272,12 +1332,17 @@
       tr.innerHTML = `<td>${i + 1}</td><td><input type="checkbox" ${f.enabled !== false ? 'checked' : ''}></td>
         <td><select><option ${f.type === 'PK' ? 'selected' : ''}>PK</option><option ${f.type === 'LS' ? 'selected' : ''}>LS</option><option ${f.type === 'HS' ? 'selected' : ''}>HS</option></select></td>
         <td><input type="number" step="0.1" value="${f.fc.toFixed(1)}"></td><td><input type="number" step="0.1" value="${f.gain.toFixed(1)}"></td>
-        <td><input type="number" step="0.01" value="${f.q.toFixed(2)}"></td><td>${bw.toFixed(3)}</td>
+        <td><input type="number" step="0.01" value="${f.q.toFixed(2)}"></td><td class="bw">${bw.toFixed(3)}</td>
         <td><input type="checkbox" ${f.auto ? 'checked' : ''} title="desmarcado = filtro manual fixo (o Auto-EQ não mexe)"></td><td><button>✕</button></td>`;
       const ins = tr.querySelectorAll('input'), sel = tr.querySelector('select');
+      const mostra = () => { ins[1].value = f.fc.toFixed(1); ins[2].value = f.gain.toFixed(1); ins[3].value = f.q.toFixed(2); tr.querySelector('.bw').textContent = (2 / Math.LN2 * Math.asinh(1 / (2 * f.q))).toFixed(3); }; // atualiza a linha sem recriá-la, para o foco não se perder
       const upd = () => { f.enabled = ins[0].checked; f.type = sel.value; f.fc = Math.max(5, +ins[1].value || f.fc); f.gain = +ins[2].value || 0; f.q = Math.max(0.05, +ins[3].value || f.q); f.auto = ins[4].checked; redraw(); save(); };
-      ins.forEach(x => x.onchange = () => { upd(); if (curProc()) Object.assign(f, D.quantizePeq([f], curProc())[0]); renderTable(); redraw(); save(); }); sel.onchange = upd;
-      tr.querySelector('button').onclick = () => { st.filters.splice(i, 1); renderTable(); redraw(); save(); };
+      ins.forEach(x => x.onchange = () => { upd(); if (curProc()) Object.assign(f, D.quantizePeq([f], curProc())[0]); mostra(); redraw(); save(); }); sel.onchange = upd;
+      tr.querySelector('button').onclick = () => {
+        const lista = st.filters, k = lista.indexOf(f); lista.splice(k, 1); renderTable(); redraw(); save();
+        const foca = n => { const b = tb.rows[Math.min(n, tb.rows.length - 1)]?.querySelector('button') || $('btnAdd'); b.focus(); }; foca(k);
+        offerUndo(`Filtro ${k + 1} (${fmtHz(f.fc)} Hz) excluído.`, () => { if (st.filters !== lista) return false; lista.splice(Math.min(k, lista.length), 0, f); renderTable(); redraw(); save(); foca(k); });
+      };
       tb.appendChild(tr);
     });
   }
@@ -1291,11 +1356,11 @@
         const t = D.parseFreqTable(txt); if (t.f.length < 5) { ruins.push(fl.name); return 0; }
         if (t.dropped || t.duplicates) toast(`${fl.name}: ${t.dropped ? `${t.dropped} linha(s) com valor inválido (ex.: -inf, nan) ignorada(s)` : ''}${t.dropped && t.duplicates ? ' · ' : ''}${t.duplicates ? `${t.duplicates} frequência(s) repetida(s) ignorada(s)` : ''}. Confira se o arquivo exportado está completo.`);
         addMeasurement({ name: nome, db: D.resampleToGrid(t.f, t.v, G), source: 'file', dspState: val('dspState') }); return 1; })(); }
-      if (n) setStatus(`${n} curva(s) importada(s)`); if (ruins.length) toast('Não encontrei colunas de frequência/dB em: ' + ruins.join(', '));
+      if (n) setStatus(`${n} curva(s) importada(s)`); if (ruins.length) toast('Não encontrei colunas de frequência/dB em: ' + ruins.join(', '), { err: true });
       return;
     }
     const txt = await file.text(), t = D.parseFreqTable(txt);
-    if (t.f.length < 5) { toast('Não encontrei colunas de frequência/dB nesse arquivo.'); return; }
+    if (t.f.length < 5) { toast('Não encontrei colunas de frequência/dB nesse arquivo.', { err: true }); return; }
     if (t.dropped || t.duplicates) toast(`${file.name}: ${t.dropped ? `${t.dropped} linha(s) com valor inválido (ex.: -inf, nan) ignorada(s)` : ''}${t.dropped && t.duplicates ? ' · ' : ''}${t.duplicates ? `${t.duplicates} frequência(s) repetida(s) ignorada(s)` : ''}. Confira se o arquivo exportado está completo.`);
     if (st.fileMode === 'cal') { st.cal = { f: t.f, v: t.v, name: file.name }; calReset(); calInfoTxt(); redraw(); save(); }
     if (st.fileMode === 'house') { st.house = { f: t.f, v: t.v, name: file.name }; houseInfoTxt(); redraw(); save(); }
@@ -1424,7 +1489,7 @@
     st.meas.forEach(m => m.visible = made.includes(m));
     $('btnAvg').click();
     $('btnDemo').disabled = false;
-    setStatus('Demonstração pronta: 3 posições simuladas + média. Clique em cada uma para ver a avaliação de qualidade.');
+    setStatus('Demonstração pronta: 3 posições e a média');
   }
 
   // ---------------- Exportação ----------------
@@ -1439,7 +1504,7 @@
   $('exBq').onclick = () => needF() && download('autoeq_biquads.txt', D.exportBiquads(st.filters, +val('eqFs')));
   $('exResp').onclick = () => { const m = activeMeas(); if (m) download(m.name + '.txt', D.exportResponse(measDb(m), G, m.note)); };
   $('exPred').onclick = () => { const m = activeMeas(); if (m && needF()) { const eq = D.eqDb(st.filters, +val('eqFs'), G); download(m.name + '_prevista.txt', D.exportResponse(measDb(m).map((v, i) => v + eq[i]), G)); } };
-  $('exPA2').onclick = () => { const P = curProc(); if (!needF() || !P) return; try { download(`${P.name.replace(/[^\w]+/g, '_')}_eq_sala.txt`, D.exportProcRoom(st.filters, P, modeNote())); } catch (e) { toast('Não exportado: ' + e.message); } };
+  $('exPA2').onclick = () => { const P = curProc(); if (!needF() || !P) return; try { download(`${P.name.replace(/[^\w]+/g, '_')}_eq_sala.txt`, D.exportProcRoom(st.filters, P, modeNote())); } catch (e) { toast('Não exportado: ' + e.message, { err: true }); } };
   $('exCopy').onclick = async () => { if (!needF()) return; await navigator.clipboard.writeText(D.exportAPO(st.filters, preamp())); toast('Filtros copiados no formato Equalizer APO.'); };
 
   // ---------------- Ligações de UI ----------------
@@ -1453,10 +1518,10 @@
   $('btnDetect').onclick = () => detectDevices().catch(audioError);
   $('bottom').addEventListener('click', e => { if (!e.ctrlKey && st.lower === 'ir' && st.mode !== 'xover') { st.irZoom = st.irZoom === false; drawBottom(); } });
   $('btnFind').onclick = delayFinder;
-  $('btnLevels').onclick = async () => { try { renderLevels($('lvlBox'), await checkLevels()); } catch (e) { toast('Checar níveis: ' + e.message); } };
-  $('btnVuCheck').onclick = async () => { $('vuLvlBox').innerHTML = ''; try { renderLevels($('vuLvlBox'), await checkLevels()); } catch (e) { toast('Checar níveis: ' + e.message); } };
+  $('btnLevels').onclick = async () => { try { renderLevels($('lvlBox'), await checkLevels()); } catch (e) { toast('Checar níveis: ' + e.message, { err: true }); } };
+  $('btnVuCheck').onclick = async () => { $('vuLvlBox').innerHTML = ''; try { renderLevels($('vuLvlBox'), await checkLevels()); } catch (e) { toast('Checar níveis: ' + e.message, { err: true }); } };
   $('dlyMs').addEventListener('change', () => { const L = st.live; if (!L) return; const g = manualLag(); if (g === null) { L.lag = null; L.t0 = performance.now(); } else { L.lag = g; $('dlyInfo').textContent = `Atraso fixado à mão: ${(+$('dlyMs').value).toFixed(2)} ms`; } resetLive(); });
-  $('btnTest').onclick = () => testOutput().catch(e => toast(e.message));
+  $('btnTest').onclick = () => testOutput().catch(e => toast(e.message, { err: true }));
   AUDIO_IDS.forEach(id => $(id).onchange = () => {
     AP[id] = $(id).value; saveAP(); syncLiveUi();
     if (!st.audio) return;
@@ -1484,7 +1549,7 @@
   $('musicIn').onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try { setStatus('Lendo a música…'); await loadMusic(f); syncLiveUi(); setStatus(`Música pronta: ${f.name}`); if (!st.live && !st.busy && st.audio && !st.audio.rec) { routeOut(AP.outCh); startLive(); } }
-    catch (err) { toast('Não abriu a música: ' + err.message); setStatus('Parado'); }
+    catch (err) { toast('Não abriu a música: ' + err.message, { err: true }); setStatus('Parado'); }
   };
   $('liveSrc').addEventListener('change', () => { if (st.live) stopLive(); if (val('liveSrc') === 'file') music = null; syncLiveUi(); });
   $('fftPow').addEventListener('change', () => { const L = st.live; if (L) { L.mode = val('fftPow'); L.bands = D.tfPlan(L.mode); L.w = st.audio.w; L.n = 0; } });
@@ -1510,7 +1575,7 @@
     q: ['Qualidade', 'Até onde a medição merece confiança. A barra de baixo vai do vermelho ao verde e é o peso que o Auto-EQ usa. Veja o painel Analisar para a causa de cada problema.'],
   };
   const KEYS = [['G', 'liga ou desliga o tempo real'], ['Espaço', 'captura a curva do tempo real'], ['V', 'recomeça a média'], ['L', 'procura o atraso (Delay finder)'], ['D', 'liga ou desliga o seguir atraso'], [', .', 'atraso −1 / +1 amostra'], ['+ −', 'nível do ruído rosa ou da música, 1 dB por toque'], ['C', 'mostra ou esconde a coerência'],
-    ['Q', 'compara com a medição ativa'], ['P', 'retém os picos do RTA'], ['X', 'mostra ou esconde o alvo'], ['Z', 'passa para a próxima medição'], ['1 a 8', 'troca o gráfico de baixo'], ['Ctrl + clique', 'fixa o cursor e mostra a diferença'], ['Esc', 'fecha painéis e solta o cursor fixo'], ['?', 'abre esta ajuda']];
+    ['Q', 'compara com a medição ativa'], ['P', 'retém os picos do RTA'], ['X', 'mostra ou esconde o alvo'], ['Z', 'passa para a próxima medição'], ['1 a 8', 'troca o gráfico de baixo'], ['Ctrl + clique', 'fixa o cursor e mostra a diferença'], ['← →', 'com o foco no gráfico, move o cursor (Shift: 1 oitava); Enter fixa'], ['Ctrl/⌘ + Z', 'desfaz a exclusão enquanto o aviso está na tela'], ['Esc', 'fecha painéis e avisos e solta o cursor fixo'], ['?', 'abre esta ajuda']];
   function renderHelp() { $('helpBody').innerHTML = ['top', st.lower].map(k => `<h3>${LER[k][0]}</h3><p>${LER[k][1]}</p>`).join('') + '<div class="hint">Troque a aba do gráfico de baixo para ler sobre os outros.</div>'; $('helpKeys').innerHTML = KEYS.map(([k, t]) => `<div><kbd>${k}</kbd> ${t}</div>`).join(''); }
   function showHelp(on) { $('helpPop').hidden = !on; $('btnHelp').setAttribute('aria-expanded', on); if (on) { renderHelp(); $('helpClose').focus(); } }
   function footOpen(on) { document.body.classList.toggle('footopen', on); $('btnFoot').setAttribute('aria-expanded', on); redraw(); const b = [...document.querySelectorAll('[data-foot]')].find(x => x.offsetParent); if (b) b.focus(); }
@@ -1520,7 +1585,8 @@
   $('keysOn').addEventListener('change', save);
   const flip = id => { $(id).checked = !$(id).checked; $(id).dispatchEvent(new Event('change', { bubbles: true })); };
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { if (!$('helpPop').hidden) { showHelp(false); $('btnHelp').focus(); } else if (st.lockF) { st.lockF = null; placeLock(); } else if (document.body.classList.contains('footopen')) footOpen(false); return; }
+    if (e.key === 'Escape') { if (!$('helpPop').hidden) { showHelp(false); $('btnHelp').focus(); } else if ($('toast').classList.contains('on')) closeToast(); else if (st.lockF) { st.lockF = null; placeLock(); } else if (document.body.classList.contains('footopen')) footOpen(false); return; }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && undos.length && !e.target.closest?.('input:not([type=checkbox]):not([type=color]), textarea')) { e.preventDefault(); runUndo(); return; }
     if (st.mode === 'xover' || !val('keysOn') || e.ctrlKey || e.metaKey || e.altKey || e.repeat && !',.'.includes(e.key)) return;
     const t = e.target; if (t.closest && t.closest('input:not([type=checkbox]), select, textarea, [contenteditable]')) return;
     if (e.key === ' ' && t.closest && t.closest('button, summary, a, input, [role=dialog]')) return; // espaço continua acionando o controle em foco
@@ -1542,7 +1608,7 @@
     if (!st.audio) return;
     if (st.live) stopLive();
     if (st.busy) return; st.busy = true; $('btnMeasure').disabled = true;
-    try { await measureSweep(); } catch (err) { toast('Erro na medição: ' + err.message); console.error(err); }
+    try { await measureSweep(); } catch (err) { toast('Erro na medição: ' + err.message, { err: true }); console.error(err); }
     st.busy = false; $('btnMeasure').disabled = false;
   };
   $('btnAvg').onclick = () => {
@@ -1674,7 +1740,7 @@
     STEPS[mode].forEach((S, k) => {
       const key = mode + ':' + S.id, d = document.createElement('details');
       d.className = 'step'; d.dataset.step = S.id; d.open = ui.open[key] ?? true;
-      d.innerHTML = `<summary class="stephead"><span class="stepnum${S.extra ? ' extra' : ''}" aria-hidden="true">${S.extra ? '' : k + 1}</span><span class="stepttl"><b>${S.extra ? '' : (k + 1) + ' · '}${S.t}</b><small class="stepsum"></small></span><svg class="ic chev" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="stepbody"></div>`;
+      d.innerHTML = `<summary class="stephead"><span class="stepnum${S.extra ? ' extra' : ''}" aria-hidden="true">${S.extra ? '' : k + 1}</span><span class="stepttl"><h2><b>${S.extra ? '' : (k + 1) + ' · '}${S.t}</b></h2><small class="stepsum"></small></span><svg class="ic chev" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="stepbody"></div>`;
       d.addEventListener('toggle', () => { ui.open[key] = d.open; saveUi(); });
       const body = d.querySelector('.stepbody'); S.secs.forEach(id => body.append($(id)));
       host.append(d);
@@ -1749,7 +1815,7 @@
   }
   function applyProject(p) {
     if (!p || p.format !== PROJ_FORMAT) throw new Error('não é um arquivo de projeto do TargetTune');
-    if (st.live) stopLive?.();
+    if (st.live) stopLive?.(); closeToast(); // o "Desfazer" pendente era do projeto anterior
     for (const [k, v] of Object.entries(p.settings || {})) { const e = $(k); if (!e) continue; if (e.type === 'checkbox') e.checked = v; else e.value = v; }
     const d = p.data || {};
     st.meas = (d.meas || []).map(m => ({ ...m, db: Float64Array.from(m.db), ir: m.ir ? Float64Array.from(m.ir) : undefined }));
@@ -1779,7 +1845,7 @@
     else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name + '.aeqm.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
     save(); setStatus(`Projeto "${name}" salvo · ${st.meas.length} medição(ões) · ${(text.length / 1048576).toFixed(1)} MB`); toast(`Projeto "${name}" salvo.`);
   }
-  $('btnSave').onclick = () => saveProject().catch(e => { toast('Não salvou: ' + e.message); console.error(e); });
+  $('btnSave').onclick = () => saveProject().catch(e => { toast('Não salvou: ' + e.message, { err: true }); console.error(e); });
   $('btnOpen').onclick = () => $('projIn').click();
   $('projIn').onchange = async e => {
     const file = e.target.files[0]; e.target.value = ''; if (!file) return;
@@ -1787,14 +1853,14 @@
     try { setStatus('Abrindo projeto…'); await sleep(20); const p = JSON.parse(await file.text(), unpacker); applyProject(p);
       if (!p.name) { st.projectName = safeName(file.name); showProjectName(); }
       setStatus(`Projeto "${st.projectName}" aberto · ${st.meas.length} medição(ões)${p.savedAt ? ' · salvo em ' + new Date(p.savedAt).toLocaleString('pt-BR') : ''}`); }
-    catch (err) { toast('Não abriu: ' + err.message); console.error(err); setStatus('Parado'); }
+    catch (err) { toast('Não abriu: ' + err.message, { err: true }); console.error(err); setStatus('Parado'); }
   };
   $('btnNew').onclick = async () => {
     if (st.meas.length || st.filters.length) {
-      if (confirm('Salvar o projeto atual antes de começar um novo?\n\nOK = salvar primeiro · Cancelar = não salvar')) { await saveProject().catch(e => toast('Não salvou: ' + e.message)); }
+      if (confirm('Salvar o projeto atual antes de começar um novo?\n\nOK = salvar primeiro · Cancelar = não salvar')) { await saveProject().catch(e => toast('Não salvou: ' + e.message, { err: true })); }
       if (!confirm('Começar um projeto novo?\n\nSerão apagadas todas as medições, filtros de EQ, o crossover e os cálculos. Os ajustes da placa de áudio e de medição continuam.')) return;
     }
-    if (st.live) stopLive?.();
+    if (st.live) stopLive?.(); closeToast();
     st.meas = []; st.active = null; st.filters = []; st.range = null; st.eqBasis = undefined; st.eqFor = undefined; st.y = null; nextColor = 0; qCache.clear();
     st.projectName = ''; showProjectName(); $('mName').value = 'Posição 1';
     if (window.XO) window.XO.reset();
@@ -1872,7 +1938,12 @@
     const xo = document.body.classList.contains('xo');
     $('top').setAttribute('aria-label', xo ? 'Gráfico de magnitude das vias e da soma' : `Gráfico de magnitude, 20 Hz a 20 kHz${curvas.length ? ': ' + curvas.join(', ') : ''}`);
     const vis = document.querySelector('#lowerTabs button.on');
-    $('bottom').setAttribute('aria-label', xo ? 'Gráfico de fase das vias' : `Gráfico de baixo: ${txt(vis) || 'fase'}`);
+    for (const id of ['top', 'bottom']) { // com cursor, o gráfico é um controle deslizante de frequência; sem cursor, uma imagem
+      const c = $(id), on = cursorOn(id); c.setAttribute('role', on ? 'slider' : 'img');
+      if (on) { c.tabIndex = 0; c.setAttribute('aria-valuemin', 20); c.setAttribute('aria-valuemax', 20000); if (!c.hasAttribute('aria-valuenow')) { c.setAttribute('aria-valuenow', 1000); c.setAttribute('aria-valuetext', '1000 Hz'); } }
+      else ['tabindex', 'aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'aria-valuetext'].forEach(a => c.removeAttribute(a));
+    }
+    $('bottom').setAttribute('aria-label', xo ? ($('xoLow').dataset.v === 'ir' ? 'Gráfico do impulso das vias' : 'Gráfico de fase das vias') : `Gráfico de baixo: ${txt(vis) || 'fase'}`);
   }
   let a11yAgendado = false;
   const a11yAgenda = () => { if (!a11yAgendado) { a11yAgendado = true; requestAnimationFrame(() => { a11yAgendado = false; a11yPass(); }); } };

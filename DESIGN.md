@@ -75,7 +75,7 @@ Todos ficam em `:root`. Os nomes atuais (`--bg`, `--acc`…) viram apelidos dura
 | `--color-surface-2` | `#20242c` | campos, cartões, linhas da tabela |
 | `--color-surface-3` | `#2a2f39` | campo em foco e hover de linha |
 | `--color-border` | `#2f3540` | divisões entre áreas |
-| `--color-border-strong` | `#6a7385` | borda de campo (≥ 3:1 sobre surface-2, mínimo exigido para componente) |
+| `--color-border-strong` | `#727b8e` | borda de campo (≥ 3:1 sobre surface-2, mínimo exigido para componente) |
 | `--color-text` | `#e8ebf0` | texto principal |
 | `--color-text-muted` | `#9aa3b2` | rótulos e unidades (6,8:1 sobre surface-1; 6,1:1 sobre surface-2) |
 | `--color-text-faint` | `#6c7585` | só para eixos secundários e marcas d'água, nunca para texto que precisa ser lido |
@@ -255,3 +255,14 @@ Cada etapa é independente e pode ser conferida no navegador antes da próxima. 
 - Cores que estavam fixas no CSS (hover, toast, trilho do medidor, divisórias, etiqueta ASSUMIDO) viraram tokens.
 - Gráficos: o código de desenho continua com as cores do tema escuro. `ink()` (app.js) traduz cada cor do canvas no tema claro: cinzas têm a luminosidade invertida, cores de dados são escurecidas até ter contraste ≥ 3,3:1 sobre o fundo (WCAG 1.4.11). A mesma função colore as amostras em HTML (legenda, lista de medições, vias).
 - Contrastes medidos no tema claro: texto 16,9:1; texto secundário 6,4:1; botão principal e aba ativa 5,4:1; verde de "ok" 5,4:1; borda de campo 3,8:1.
+
+## Auditoria de acessibilidade (v1.32)
+
+Auditoria WCAG 2.1 AA de 23/12/2026. O que passou a valer:
+- **Foco:** dentro de `.seg` o anel vai por dentro (`outline-offset` negativo), porque o grupo corta o que sai dele. Painéis recriados devolvem o foco ao controle equivalente (`renderList` em app.js, `keepFocus` em xover.js). Num `onchange` que recria o painel, use `depois()`: com Tab, o evento chega antes de o foco andar.
+- **Gráficos:** com cursor, o canvas é `role="slider"` (frequência) e recebe foco; sem cursor (impulso e modo Vias), é `role="img"`.
+- **Cor nunca sozinha:** `dashOf()` dá um traço a cada medição (gravado em `m.dk`) e `WAY_DASH` a cada via. A coerência usa `C.coh` (`#b9e03a`), que não se repete em outra série.
+- **Notificação:** 6 s; 8 s com *Desfazer*; erro (`{ err: true }`) fica até fechar e usa `role="alert"`. Substitui os 4 s previstos acima.
+- **Tela estreita:** até 900 px de largura ou 500 px de altura, as áreas ficam empilhadas. Substitui a gaveta prevista em *Comportamento responsivo*. A condição está no CSS e em `empilhado` (app.js): mude as duas juntas.
+- **Tamanho:** botões de lista com 28 px e caixas de seleção com 18 px. Os 44 px da WCAG 2.5.5 são nível AAA e não cabem na densidade do app.
+- **Contraste medido:** borda de campo 3,3:1 (antes 2,94:1); título do gráfico no tema claro 5,5:1 (antes 2,2:1).

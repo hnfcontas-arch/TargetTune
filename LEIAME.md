@@ -42,6 +42,16 @@ Dois gráficos, um embaixo do outro, no mesmo eixo de frequência:
   - Têm fase: medições por sweep, capturas do ruído rosa feitas a partir desta versão e arquivos importados com coluna de fase. Arquivos só de magnitude e médias de posições não têm fase, e o gráfico diz isso em vez de inventar uma.
 - Abas do gráfico de baixo: Fase, Impulso, RTA, Espectrograma, Coerência, Comparar, Filtros e Qualidade. O botão **Como ler** explica a aba aberta e lista os atalhos.
 
+## Novidades da versão 1.32.0
+Acessibilidade e leitura. Nenhum cálculo mudou.
+- **Tudo pelo teclado.** O nome da medição virou botão. Com o foco num gráfico (modo Sala), as setas movem o cursor (Shift: 1 oitava), Home e End vão às pontas e Enter fixa um ponto. O anel de foco aparece também nos seletores, e o foco não se perde mais ao editar ou excluir.
+- **Desfazer exclusão.** Excluir uma medição ou um filtro mostra **Desfazer** por 8 segundos (ou Ctrl/⌘ + Z).
+- **Botões de escala** no canto do gráfico de cima: aproximar, afastar, subir, descer e automática. No modo Vias, o botão **Ver impulso / Ver fase** troca o gráfico de baixo.
+- **Curvas por cor e por traço.** A medição ativa é contínua; cada uma das outras tem um traço. A coerência ganhou cor própria (verde-limão, pontilhada).
+- **Zoom de 200% e janelas estreitas.** Abaixo de 900 px de largura, gráficos, ajustes e resultados ficam um embaixo do outro. Ali a roda do mouse rola a página; use Shift + roda ou os botões para a escala.
+- **Avisos.** Ficam 6 segundos na tela, e os de erro ficam até você fechar (✕ ou Esc).
+- Botões e caixas de seleção maiores na lista de medições, e título do gráfico legível no tema claro.
+
 ## Novidades da versão 1.31.0
 - **Crossover com várias posições do microfone** (modo Vias, passo 2, até 5). Meça todas as vias na posição 1, clique em **+**, mude o microfone e repita. O app escolhe o corte, o delay e a polaridade que melhor servem a todas as posições e mostra quanto a soma perde em cada uma. Em salas simuladas muito reverberantes, a perda média em lugares não medidos caiu de cerca de 1,2–1,4 dB (uma posição) para 0,6–0,7 dB (três).
 - Com uma posição só, o cálculo é o mesmo de antes, e o app avisa que o ajuste vale só para aquele ponto.
@@ -175,7 +185,8 @@ Aparece no gráfico, ao vivo e na medição ativa, com as faixas ruins, uma faix
 | P | retém os picos do RTA | X | mostra o alvo |
 | Z | próxima medição | 1 a 8 | troca o gráfico de baixo |
 | ? | abre a ajuda | Esc | fecha painéis e solta o cursor |
-| + e − | nível do ruído rosa ou da música, ±1 dB | | |
+| + e − | nível do ruído rosa ou da música, ±1 dB | Ctrl/⌘ + Z | desfaz a exclusão, com o aviso na tela |
+| ← e → | com o foco no gráfico, move o cursor (Shift: 1 oitava) | Enter | com o foco no gráfico, fixa o cursor |
 
 Os atalhos podem ser desligados no painel *Como ler*.
 
