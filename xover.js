@@ -207,7 +207,9 @@
       try {
         const r = D.importCx(D.parseCxTable(await file.text()), G);
         const hasProt = w.prot.type !== 'none' && +w.prot.fc > 0;
-        const prot = hasProt && confirm(`Via "${w.name}": o arquivo foi medido COM o filtro de proteção ${PROT[w.prot.type]} em ${w.prot.fc} Hz ligado no processador?\n\nOK = sim, foi medido com esse filtro (o app desconta o filtro da resposta)\nCancelar = não, foi medido sem filtro nenhum`) ? { ...w.prot } : { type: 'none', fc: 0 };
+        const resp = hasProt ? await A.ask(`Via "${w.name}": o filtro de proteção estava ligado?`, `No passo 1, esta via tem ${PROT[w.prot.type]} em ${w.prot.fc} Hz. Se o arquivo foi medido com esse filtro no processador, o app desconta o efeito dele da resposta.`, [['com', 'Medido com o filtro', ''], ['sem', 'Medido sem filtro', '']]) : 'sem';
+        if (!resp) return; // desistiu: não importa nada
+        const prot = resp === 'com' ? { ...w.prot } : { type: 'none', fc: 0 };
         const m = { name: `${w.name}${cur ? ` · P${cur + 1}` : ''} · ${file.name.replace(/\.[^.]+$/, '')}`, db: r.db, source: 'file-cx', fs: 48000, delayMs: r.delayMs, session: 'arquivo',
           cx: { re: r.re, im: r.im, pk: r.delayMs / 1000 * 48000 }, band: r.band, importWarn: r.warn, xoWay: i, prot, dComp: 0, lvlOff: 0 };
         xo.importOk = false; // cada arquivo novo exige confirmar de novo referência de tempo e escala

@@ -42,6 +42,12 @@ Dois gráficos, um embaixo do outro, no mesmo eixo de frequência:
   - Têm fase: medições por sweep, capturas do ruído rosa feitas a partir desta versão e arquivos importados com coluna de fase. Arquivos só de magnitude e médias de posições não têm fase, e o gráfico diz isso em vez de inventar uma.
 - Abas do gráfico de baixo: Fase, Impulso, RTA, Espectrograma, Coerência, Comparar, Filtros e Qualidade. O botão **Como ler** explica a aba aberta e lista os atalhos.
 
+## Novidades da versão 1.34.0
+- **Curva prevista tracejada.** No gráfico de magnitude e na legenda, a *Prevista* agora tem traço longo. Antes, só a cor a separava da *Medição*, e as duas podiam ficar em verdes quase iguais.
+- **Filtro fora do limite não é mais trocado em silêncio.** Ao digitar um valor que o processador não aceita (ex.: 40 dB no PA2), o campo fica marcado, o app diz o limite e o filtro continua com o valor anterior.
+- **Perguntas com botões claros.** *Novo* e a importação de uma via com filtro de proteção não usam mais "OK / Cancelar". Cancelar ou Esc sempre desiste. Se você escolher salvar e desistir na janela de salvar, nada é apagado.
+- **Movimento reduzido.** Com essa opção ligada no sistema, *Medir agora* vai direto ao passo, sem rolagem animada.
+
 ## Novidades da versão 1.33.0
 - **Gerador de ruído** (passo 1, abaixo da placa de áudio, nos modos Sala e Vias). Toca ruído só na faixa escolhida: frequência de 20 Hz a 20 kHz (digitada ou no controle, em terços de oitava), largura de 1, 1/3 ou 1/6 de oitava e nível de −60 a 0 dB.
   - O nível é só do gerador e não muda o das medições. O volume elétrico (RMS) é o mesmo em qualquer frequência: −18 dBFS com o nível em 0 dB.

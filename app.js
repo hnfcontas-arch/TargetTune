@@ -53,6 +53,7 @@
     audio: null, live: null, busy: false,
   };
   let nextColor = 0;
+  const PRED_DASH = [18, 5]; // traço longo da curva prevista: ao lado da medição (contínua), a cor não basta (WCAG 1.4.1)
 
   // ---------------- Persistência ----------------
   const SETTINGS = ['procSel', 'micSel', 'dspState', 'outLvl', 'sig', 'sweepLen', 'reps', 'fftPow', 'avgT', 'winL', 'winR', 'smView', 'tType', 'tLevel', 'tAuto',
@@ -103,6 +104,17 @@
   $('toast').addEventListener('mouseenter', () => clearTimeout(toast.h)); $('toast').addEventListener('mouseleave', () => $('toast').classList.contains('on') && toastTimer());
   $('toast').addEventListener('focusin', e => { clearTimeout(toast.h); if (!$('toast').contains(e.relatedTarget)) toastDe = e.relatedTarget; });
   $('toast').addEventListener('focusout', e => { if (!$('toast').contains(e.relatedTarget) && $('toast').classList.contains('on')) toastTimer(); });
+  // Pergunta com botões nomeados, para quando "OK / Cancelar" seria ambíguo. botoes: [[valor, texto, classe]].
+  // Devolve o valor do botão, ou null em Cancelar e Esc: null é sempre desistir, nunca uma resposta.
+  function ask(titulo, texto, botoes) {
+    const d = $('ask'), row = $('askBtns'); $('askTitle').textContent = titulo; $('askText').textContent = texto; row.innerHTML = '';
+    return new Promise(res => {
+      let r = null; d.onclose = () => res(r);
+      for (const [v, t, c] of [...botoes, [null, 'Cancelar', '']]) { const b = document.createElement('button'); b.type = 'button'; b.className = c || ''; b.textContent = t; b.onclick = () => { r = v; d.close(); }; row.append(b); }
+      d.showModal(); row.lastChild.focus(); // o foco começa em Cancelar: Enter sem ler não apaga nem responde nada
+    });
+  }
+  $('ask').addEventListener('keydown', e => e.stopPropagation()); // os atalhos do app não valem com a pergunta aberta
   const setStatus = s => { $('status').textContent = s; $('status').title = s; };
   const ic = name => `<svg class="ic" aria-hidden="true"><use href="#i-${name}"/></svg>`; // ícones do sprite em index.html
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -298,7 +310,7 @@
     if (al) { ctx.fillStyle = '#f5a524'; for (let i = 0; i < G.length - 1; i++) if (al.bad[i]) ctx.fillRect(X(G[i]), h - PAD.b - 4, X(G[i + 1]) - X(G[i]) + 0.5, 4); }
     if (st.show.target) { series.t = target; curve(ctx, X, Y, target, C.target, 1.5, [6, 4]); }
     if (st.show.eq && st.filters.length) { const lvl = num('tLevel'); series.e = eq.map(v => v + lvl); curve(ctx, X, Y, series.e, C.eq, 1.5); }
-    if (st.show.pred && m && st.filters.length) { series.p = mSm.map((v, i) => v + eq[i]); curve(ctx, X, Y, series.p, C.pred, 2); }
+    if (st.show.pred && m && st.filters.length) { series.p = mSm.map((v, i) => v + eq[i]); curve(ctx, X, Y, series.p, C.pred, 2, PRED_DASH); }
     if (st.live) {
       const L = st.live;
       if (L.tf) {
@@ -361,7 +373,7 @@
     const p = phaseOf(m);
     if (p) { const db = D.cxDb(p.re, p.im); rows.push([m.name, calc(p, db, m.coh), m.color, 1.8]);
       if (eqOn && st.show.pred) { const f = D.sectionsCx(st.filters.filter(x => x.enabled !== false).map(x => D.biquad(x.type, x.fc, x.gain, x.q, FS)), FS, G);
-        rows.push(['prevista', calc({ re: p.re.map((r, i) => r * f.re[i] - p.im[i] * f.im[i]), im: p.re.map((r, i) => r * f.im[i] + p.im[i] * f.re[i]) }, db, m.coh), C.pred, 1.4, [6, 4]]); } }
+        rows.push(['prevista', calc({ re: p.re.map((r, i) => r * f.re[i] - p.im[i] * f.im[i]), im: p.re.map((r, i) => r * f.im[i] + p.im[i] * f.re[i]) }, db, m.coh), C.pred, 1.4, PRED_DASH]); } }
     if (st.live && st.live.phRaw) rows.push(['tempo real', calc(st.live.phRaw, st.live.tf, st.live.coh), '#ffffff', 1.8]);
     const main = rows.filter(r => r[3] > 1.5), vals = []; for (const r of main.length ? main : rows) r[1].forEach((v, i) => { if (G[i] >= 30 && G[i] <= 16000 && isFinite(v)) vals.push(v); });
     vals.sort((a, b) => a - b); const q = t => vals.length ? vals[Math.floor(t * (vals.length - 1))] : 0, gd = mode === 'gd', step = v => [0.5, 1, 2, 5, 10, 20, 50, 100].find(s => v / s <= 9) || 200;
@@ -404,7 +416,7 @@
       if (eqOn && st.show.pred) { // fase prevista com o EQ: soma a fase dos filtros (biquads) à fase medida
         const F = D.sectionsCx(st.filters.filter(f => f.enabled !== false).map(f => D.biquad(f.type, f.fc, f.gain, f.q, +val('eqFs'))), +val('eqFs'), G);
         const pr = { re: s.re.map((r, i) => r * F.re[i] - s.im[i] * F.im[i]), im: s.re.map((r, i) => r * F.im[i] + s.im[i] * F.re[i]) };
-        plot(pr, D.cxDb(p.re, p.im), C.pred, 1.4, [6, 4]);
+        plot(pr, D.cxDb(p.re, p.im), C.pred, 1.4, PRED_DASH);
       }
     }
     if (st.live && st.live.ph) { const L = st.live; plot(L.ph, L.tf, `rgba(${liveRgb()},A)`, 1.8, null, i => L.coh ? Math.max(0.12, Math.min(1, L.coh[i])) : 1, L.coh); drawn++; lowRead = i => `fase ${menos(Math.round(Math.atan2(L.ph.im[i], L.ph.re[i]) * 180 / Math.PI))}°`; }
@@ -581,7 +593,7 @@
 
   // ---------------- Legenda, leitura do cursor, zoom ----------------
   function buildLegend() {
-    const m = activeMeas(), items = [['meas', 'Medição', m ? m.color : COLORS[0]], ['target', 'Alvo', C.target, 'dash'], ['eq', 'EQ', C.eq], ['pred', 'Prevista', C.pred], ['coh', 'Coerência', C.coh, 'dot']];
+    const m = activeMeas(), items = [['meas', 'Medição', m ? m.color : COLORS[0]], ['target', 'Alvo', C.target, 'dash'], ['eq', 'EQ', C.eq], ['pred', 'Prevista', C.pred, 'dashl'], ['coh', 'Coerência', C.coh, 'dot']];
     $('legend').innerHTML = items.map(([k, n, c, dash]) => `<label><input type="checkbox" data-k="${k}" ${st.show[k] ? 'checked' : ''}><i class="${dash || ''}" style="--c:${ink(c)}"></i>${n}</label>`).join('');
     $('legend').querySelectorAll('input').forEach(i => i.onchange = () => { st.show[i.dataset.k] = i.checked; drawTop(); });
   }
@@ -1368,6 +1380,12 @@
   const curProc = () => D.PROCESSORS[val('procSel')] || null; // perfil do processador escolhido (null = genérico)
   const pa2Round = fl => curProc() ? D.quantizePeq(fl, curProc()) : fl;
   // ---------------- Tabela de filtros ----------------
+  // O que cada campo do filtro aceita: limites do processador escolhido ou, sem ele, só o que o cálculo suporta
+  function filterLimits() {
+    const L = curProc(), bwQ = b => 1 / (2 * Math.sinh(Math.LN2 / 2 * b));
+    return L ? { nome: ` no ${L.name}`, fc: [20, 20000], gain: [-L.peqGain, L.peqGain], q: L.bwOct ? [bwQ(L.bwMax), bwQ(L.bwMin)] : [L.qMin, L.qMax] }
+      : { nome: '', fc: [5, 20000], gain: [-Infinity, Infinity], q: [0.05, Infinity] };
+  }
   function renderTable() {
     const tb = $('fTable'); tb.innerHTML = '';
     st.filters.forEach((f, i) => {
@@ -1379,12 +1397,27 @@
         <td><input type="number" step="0.01" value="${f.q.toFixed(2)}"></td><td class="bw">${bw.toFixed(3)}</td>
         <td><input type="checkbox" ${f.auto ? 'checked' : ''} title="desmarcado = filtro manual fixo (o Auto-EQ não mexe)"></td><td><button>✕</button></td>`;
       const ins = tr.querySelectorAll('input'), sel = tr.querySelector('select');
-      const mostra = () => { ins[1].value = f.fc.toFixed(1); ins[2].value = f.gain.toFixed(1); ins[3].value = f.q.toFixed(2); tr.querySelector('.bw').textContent = (2 / Math.LN2 * Math.asinh(1 / (2 * f.q))).toFixed(3); }; // atualiza a linha sem recriá-la, para o foco não se perder
-      const upd = () => { f.enabled = ins[0].checked; f.type = sel.value; f.fc = Math.max(5, +ins[1].value || f.fc); f.gain = +ins[2].value || 0; f.q = Math.max(0.05, +ins[3].value || f.q); f.auto = ins[4].checked; redraw(); save(); };
+      const CAMPOS = [[ins[1], 'fc', 'Frequência', ' Hz', 1], [ins[2], 'gain', 'Ganho', ' dB', 1], [ins[3], 'q', 'Q', '', 2]], n = (v, d) => String(+v.toFixed(d)).replace('.', ',').replace('-', '−');
+      // Valor fora do limite não entra no filtro nem é trocado em silêncio: fica no campo, marcado, com o motivo embaixo
+      const confere = () => {
+        const lim = filterLimits(), erros = [];
+        for (const [el, k, rot, un, d] of CAMPOS) {
+          const v = +el.value, [a, b] = lim[k], folga = 0.5 * 10 ** -d, ruim = el.value !== '' && (v < a - folga || v > b + folga);
+          if (ruim) { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', 'ferr-' + i); erros.push(`${rot}: ${v > b ? 'máximo' : 'mínimo'} de ${n(v > b ? b : a, d)}${un}${lim.nome}. O filtro continua em ${n(f[k], d)}${un}.`); }
+          else { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); }
+        }
+        let e = tr.nextElementSibling; if (!e || !e.classList.contains('ferr')) e = null;
+        if (!erros.length) { if (e) e.remove(); return; }
+        if (!e) { e = document.createElement('tr'); e.className = 'ferr'; e.innerHTML = `<td colspan="9"><span id="ferr-${i}" role="alert"></span></td>`; tr.after(e); }
+        e.querySelector('span').textContent = erros.join(' ');
+      };
+      const ok = el => !el.hasAttribute('aria-invalid');
+      const mostra = () => { CAMPOS.forEach(([el, k, , , d]) => { if (ok(el)) el.value = f[k].toFixed(d); }); tr.querySelector('.bw').textContent = (2 / Math.LN2 * Math.asinh(1 / (2 * f.q))).toFixed(3); }; // atualiza a linha sem recriá-la, para o foco não se perder
+      const upd = () => { confere(); f.enabled = ins[0].checked; f.type = sel.value; if (ok(ins[1])) f.fc = +ins[1].value || f.fc; if (ok(ins[2])) f.gain = +ins[2].value || 0; if (ok(ins[3])) f.q = +ins[3].value || f.q; f.auto = ins[4].checked; redraw(); save(); };
       ins.forEach(x => x.onchange = () => { upd(); if (curProc()) Object.assign(f, D.quantizePeq([f], curProc())[0]); mostra(); redraw(); save(); }); sel.onchange = upd;
       tr.querySelector('button').onclick = () => {
         const lista = st.filters, k = lista.indexOf(f); lista.splice(k, 1); renderTable(); redraw(); save();
-        const foca = n => { const b = tb.rows[Math.min(n, tb.rows.length - 1)]?.querySelector('button') || $('btnAdd'); b.focus(); }; foca(k);
+        const foca = n => { const rs = tb.querySelectorAll('tr:not(.ferr)'), b = rs[Math.min(n, rs.length - 1)]?.querySelector('button') || $('btnAdd'); b.focus(); }; foca(k);
         offerUndo(`Filtro ${k + 1} (${fmtHz(f.fc)} Hz) excluído.`, () => { if (st.filters !== lista) return false; lista.splice(Math.min(k, lista.length), 0, f); renderTable(); redraw(); save(); foca(k); });
       };
       tb.appendChild(tr);
@@ -1730,7 +1763,7 @@
   ['maxF', 'maxCut', 'maxBoost'].forEach(id => $(id).addEventListener('change', () => { applyProc(); save(); }));
 
   // ---------------- API para o módulo de crossover (xover.js) ----------------
-  window.AEQ = { ink, isLight, ic, FONT, chartTitle, menos, curProc: () => curProc(), st, D, G, $, val, num, toast, setStatus, sleep, download, fmtHz, COLORS, C, PAD, setupCanvas, freqAxes, curve,
+  window.AEQ = { ink, isLight, ic, FONT, chartTitle, menos, curProc: () => curProc(), ask, st, D, G, $, val, num, toast, setStatus, sleep, download, fmtHz, COLORS, C, PAD, setupCanvas, freqAxes, curve,
     targetOpts, computeTarget, quality, checkLevels, renderLevels, measDb, addMeasurement, recordSweeps, processSweep, redraw, renderList, save, simulate: { applyBq, fftConv },
     get audio() { return st.audio; }, activeMeas };
   function setMode(mode) {
@@ -1831,7 +1864,7 @@
   function openStep(id, secId, focusId) {
     const d = $('steps').querySelector(`.step[data-step="${id}"]`); if (d) d.open = true;
     if (secId) $(secId).open = true;
-    const el = $(focusId); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => el.focus(), 250); }
+    const el = $(focusId); if (el) { el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); setTimeout(() => el.focus(), 250); }
   }
   $('emMeasure').onclick = () => { if (!st.audio) { openStep('equip', 'sec-audio', 'btnAudio'); toast('Ative o áudio primeiro (passo 1).'); } else openStep('medir', 'sec-sig', 'btnMeasure'); };
   $('emDemo').onclick = () => $('btnDemo').click();
@@ -1872,7 +1905,7 @@
     renderList(); renderTable(); calInfoTxt(); houseInfoTxt(); micInfoTxt(); save(); setMode(p.mode === 'xover' ? 'xover' : 'room');
   }
   function showProjectName() { $('projName').textContent = st.projectName ? '· ' + st.projectName : ''; document.title = (st.projectName ? st.projectName + ' — ' : '') + 'TargetTune'; }
-  async function saveProject() {
+  async function saveProject() { // devolve true só se salvou (cancelar a janela não salva)
     if (!st.meas.length && !st.filters.length) { toast('Não há medições nem cálculos para salvar.'); return; }
     const def = st.projectName || `AutoEQ ${new Date().toLocaleDateString('pt-BR').replace(/\//g, '-')}`;
     let name, handle = null;
@@ -1887,7 +1920,7 @@
     const text = JSON.stringify(projectData(), packer);
     if (handle) { const w = await handle.createWritable(); await w.write(text); await w.close(); }
     else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name + '.aeqm.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
-    save(); setStatus(`Projeto "${name}" salvo · ${st.meas.length} medição(ões) · ${(text.length / 1048576).toFixed(1)} MB`); toast(`Projeto "${name}" salvo.`);
+    save(); setStatus(`Projeto "${name}" salvo · ${st.meas.length} medição(ões) · ${(text.length / 1048576).toFixed(1)} MB`); toast(`Projeto "${name}" salvo.`); return true;
   }
   $('btnSave').onclick = () => saveProject().catch(e => { toast('Não salvou: ' + e.message, { err: true }); console.error(e); });
   $('btnOpen').onclick = () => $('projIn').click();
@@ -1901,8 +1934,9 @@
   };
   $('btnNew').onclick = async () => {
     if (st.meas.length || st.filters.length) {
-      if (confirm('Salvar o projeto atual antes de começar um novo?\n\nOK = salvar primeiro · Cancelar = não salvar')) { await saveProject().catch(e => toast('Não salvou: ' + e.message, { err: true })); }
-      if (!confirm('Começar um projeto novo?\n\nSerão apagadas todas as medições, filtros de EQ, o crossover e os cálculos. Os ajustes da placa de áudio e de medição continuam.')) return;
+      const r = await ask('Começar um projeto novo?', 'Todas as medições, os filtros de EQ, o crossover e os cálculos serão apagados, e não dá para desfazer. Os ajustes da placa de áudio e de medição continuam.', [['salvar', 'Salvar e começar', 'pri'], ['descartar', 'Começar sem salvar', 'stop']]);
+      if (!r) return;
+      if (r === 'salvar' && !await saveProject().catch(e => { toast('Não salvou: ' + e.message, { err: true }); })) return; // não salvou: não apaga
     }
     stopGen(); if (st.live) stopLive?.(); closeToast();
     st.meas = []; st.active = null; st.filters = []; st.range = null; st.eqBasis = undefined; st.eqFor = undefined; st.y = null; nextColor = 0; qCache.clear();
