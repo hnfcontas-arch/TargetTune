@@ -266,3 +266,9 @@ Auditoria WCAG 2.1 AA de 23/12/2026. O que passou a valer:
 - **Tela estreita:** até 900 px de largura ou 500 px de altura, as áreas ficam empilhadas. Substitui a gaveta prevista em *Comportamento responsivo*. A condição está no CSS e em `empilhado` (app.js): mude as duas juntas.
 - **Tamanho:** botões de lista com 28 px e caixas de seleção com 18 px. Os 44 px da WCAG 2.5.5 são nível AAA e não cabem na densidade do app.
 - **Contraste medido:** borda de campo 3,3:1 (antes 2,94:1); título do gráfico no tema claro 5,5:1 (antes 2,2:1).
+
+## Correções da auditoria de design (v1.34)
+
+- **Curva prevista:** `PRED_DASH` (app.js), traço longo, em todos os gráficos. A medição ativa é a única contínua entre as duas.
+- **Perguntas:** `ask()` (app.js) abre um `<dialog>` com botões nomeados. Use quando "OK / Cancelar" não descrever as opções; o retorno `null` (Cancelar ou Esc) é sempre desistir. `confirm()` continua nos casos de "fazer ou não fazer".
+- **Limites dos filtros:** `filterLimits()` (app.js). Valor fora do limite não entra no cálculo: o campo recebe `aria-invalid` e a linha de baixo diz o limite e o valor que continua valendo.

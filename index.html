@@ -83,6 +83,7 @@
   .legend label { display:flex; align-items:center; gap:4px; cursor:pointer; background:var(--color-legend-bg); padding:2px 6px; border-radius:4px; }
   .legend i { width:16px; height:3px; display:inline-block; border-radius:2px; background:var(--c); }
   .legend i.dash { background:repeating-linear-gradient(90deg, var(--c) 0 5px, transparent 5px 8px); }
+  .legend i.dashl { width:22px; background:repeating-linear-gradient(90deg, var(--c) 0 9px, transparent 9px 13px); }
   .legend i.dot { background:repeating-linear-gradient(90deg, var(--c) 0 2px, transparent 2px 4px); }
   .legend label:has(input:not(:checked)) { color:var(--mut); text-decoration:line-through; }
   .legend label:has(input:not(:checked)) i { opacity:.35; }
@@ -151,6 +152,10 @@
   td:first-child, th:first-child { text-align:center; width:40px; }
   td input { width:80px; text-align:right; padding:2px 4px; }
   td select { padding:2px 4px; }
+  input[aria-invalid=true] { border-color:var(--bad); box-shadow:inset 0 0 0 1px var(--bad); }
+  .ferr td, .ferr td:first-child { border-top:0; padding:0 8px 6px; text-align:right; font-size:12px; line-height:1.4; color:var(--bad); }
+  .ask { width:min(440px, calc(100vw - 24px)); padding:16px; color:var(--tx); background:var(--panel); border:1px solid var(--color-border-strong); border-radius:8px; box-shadow:0 8px 28px #0006; } .ask::backdrop { background:#0008; }
+  .ask h2 { margin:0 0 6px; font-size:15px; font-weight:650; } .ask p { margin:0 0 16px; line-height:1.45; color:var(--mut); } .ask .row { flex-wrap:wrap; justify-content:flex-end; gap:8px; }
   .hint { color:var(--mut); font-size:12px; grid-column:1/3; }
   .score { grid-column:1/3; display:flex; align-items:center; gap:10px; }
   .score b { font-size:26px; font-variant-numeric: tabular-nums; }
@@ -680,9 +685,10 @@
   <div class="keys" id="helpKeys"></div>
 </div>
 <input type="file" id="fileIn"accept=".txt,.csv,.frd,.cal" hidden>
+<dialog class="ask" id="ask" aria-labelledby="askTitle" aria-describedby="askText"><h2 id="askTitle"></h2><p id="askText"></p><div class="row" id="askBtns"></div></dialog>
 <div class="toast" id="toast"><span id="toastMsg" role="status"></span><button id="toastUndo" type="button" hidden>Desfazer</button><button id="toastX" type="button" aria-label="Fechar aviso">✕</button></div>
-<script src="dsp.js?v=1.33.0"></script>
-<script src="app.js?v=1.33.0"></script>
-<script src="xover.js?v=1.33.0"></script>
+<script src="dsp.js?v=1.34.0"></script>
+<script src="app.js?v=1.34.0"></script>
+<script src="xover.js?v=1.34.0"></script>
 </body>
 </html>
