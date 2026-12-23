@@ -118,7 +118,7 @@
   const setStatus = s => { $('status').textContent = s; $('status').title = s; };
   const ic = name => `<svg class="ic" aria-hidden="true"><use href="#i-${name}"/></svg>`; // ícones do sprite em index.html
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const download = (name, text) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+  const download = (name, data, type = 'text/plain') => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
   const fmtHz = f => f >= 1000 ? (f / 1000).toFixed(f >= 10000 ? 1 : 2).replace(/\.?0+$/, '') + 'k' : f.toFixed(f < 100 ? 1 : 0);
   const smoothArg = v => v === 'var' ? 'var' : +v;
   const activeMeas = () => st.meas.find(m => m.id === st.active) || null;
@@ -1570,6 +1570,57 @@
   }
 
   // ---------------- Exportação ----------------
+  /* Quadro "Filtros FIR", usado nos dois modos. o = {lin: aceita fase linear, note, jobs()}; jobs() devolve {fs, items: [{name, secs(fs), gain, ref}], done} ou null.
+   * A escolha fica neste navegador. fs = taxa em que a previsão foi calculada: é o padrão, porque perto do limite digital os filtros mudam com a taxa. */
+  const FIR_DEF = { taps: '0', fs: '0', phase: 'min', fmt: 'wav' };
+  const firCfg = (() => { try { return { ...FIR_DEF, ...JSON.parse(localStorage.getItem('aeqm.fir') || '{}') }; } catch (e) { return { ...FIR_DEF }; } })();
+  function firPanel(el, o) {
+    const P = curProc(), sel = (k, lab, opts) => `<label class="f">${lab}</label><select data-fir="${k}" aria-label="FIR: ${lab.toLowerCase()}">${opts.map(([v, t]) => `<option value="${v}" ${String(firCfg[k]) === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+    el.innerHTML = `<details class="full firbox" ${firPanel.open ? 'open' : ''}><summary class="hint"><b>Filtros FIR</b> (convolução)</summary><div class="g2">
+      ${sel('fmt', 'Formato', [['wav', 'WAV, 32 bits float'], ['txt', 'Texto, um por linha'], ['bin', 'Binário .bin, 32 bits float']])}
+      ${sel('taps', 'Coeficientes', [['0', 'Automático'], ...D.FIR_TAPS.map(n => [String(n), String(n)])])}
+      ${sel('fs', 'Taxa (Hz)', [['0', 'A mesma do cálculo'], ['44100', '44100'], ['48000', '48000'], ['96000', '96000']])}
+      ${o.lin ? sel('phase', 'Fase', [['min', 'A mesma dos filtros (sem atraso)'], ['lin', 'Linear (atrasa o som)']]) : ''}
+      <div class="hint full">${o.note}${P && !P.fir ? ` O perfil do ${P.name} não prevê FIR: use em programa ou aparelho que aceite, como Equalizer APO, CamillaDSP ou miniDSP 2x4 HD.` : ''}${P && P.fir ? ` O ${P.name} aceita poucos coeficientes (cerca de 2048 por canal; confira no manual). Escolha até esse número e veja a diferença informada: correções nos graves podem não caber.` : ''} A taxa do arquivo tem de ser a do aparelho.</div>
+      <button data-firgo class="full">Exportar FIR</button><div data-firout class="hint full" role="status"></div></div></details>`;
+    el.querySelector('details').ontoggle = e => { firPanel.open = e.target.open; };
+    el.querySelectorAll('[data-fir]').forEach(s => s.onchange = () => { firCfg[s.dataset.fir] = s.value; try { localStorage.setItem('aeqm.fir', JSON.stringify(firCfg)); } catch (e) { /* ignora */ } });
+    const go = el.querySelector('[data-firgo]'), out = el.querySelector('[data-firout]');
+    go.onclick = async () => {
+      const J = await o.jobs(); if (!J) return;
+      const fs = +firCfg.fs || J.fs, lin = o.lin && firCfg.phase === 'lin', lines = [], T = { wav: 'audio/wav', txt: 'text/plain', bin: 'application/octet-stream' }; let bad = false;
+      go.disabled = true; out.textContent = 'Calculando…'; await sleep(20);
+      try {
+        for (const it of J.items) {
+          const r = D.makeFir({ secs: it.secs(fs), gain: it.gain || 0, fs, taps: +firCfg.taps, phase: lin ? 'lin' : 'min', refDb: it.ref }, G);
+          download(`${it.name.replace(/[^\p{L}\p{N}]+/gu, '_')}_FIR_${fs}Hz_${r.taps}.${firCfg.fmt}`, firCfg.fmt === 'wav' ? D.firWav(r.h, fs) : firCfg.fmt === 'bin' ? D.firBin(r.h) : D.firTxt(r.h), T[firCfg.fmt]); await sleep(350);
+          if (r.err > 0.5) bad = true;
+          lines.push(`<b>${limpo(it.name)}</b>: ${r.taps} coeficientes · diferença máxima de ${n1(r.err, 2)} dB${r.err > 0.1 ? ` (perto de ${hzTxt(r.fErr)})` : ''}${lin ? ` · atraso de ${n1(r.latencyMs)} ms` : ''}`);
+        }
+        out.innerHTML = (bad ? `<span class="firbad"><b>Atenção:</b> o FIR não segue bem a curva prevista. ${+firCfg.taps ? 'Aumente os coeficientes.' : 'Use a taxa do cálculo.'}</span><br>` : '') + lines.join('<br>') + (J.done ? '<br>' + J.done : '');
+      } catch (e) { out.textContent = ''; toast('FIR não exportado: ' + e.message, { err: true }); }
+      go.disabled = false;
+    };
+  }
+  const roomFir = () => firPanel($('firRoom'), { lin: true,
+    note: 'Os filtros ligados na tabela, num arquivo só. O volume já desce o necessário para não saturar. Desligue o EQ equivalente no processador, senão a correção dobra. Fase linear pode causar pré-eco nos graves.',
+    jobs: () => { if (!needF()) return null; const on = st.filters.filter(f => f.enabled !== false), fs = +val('eqFs'); if (!on.length) { toast('Todos os filtros estão desligados.'); return null; }
+      return { fs, items: [{ name: 'EQ_de_sala', gain: preamp(), secs: r => on.map(f => D.biquad(f.type, f.fc, f.gain, f.q, r)), ref: D.eqDb(on, fs, G) }], done: st.eqBasis === 'flat' ? '' : limpo(modeNote()) }; } });
+
+  // Medições no formato de texto do Smaart. Vias medidas em sequência saem com a mesma referência de tempo, para o alinhamento poder ser visto lá.
+  async function exportSmaartFiles(list) {
+    if (!list.length) { toast('Nenhuma medição para exportar.'); return; }
+    const tOf = m => m.cx ? m.cx.pk / m.fs + (m.source === 'file-cx' ? (+m.dComp || 0) / 1000 : 0) : null;
+    const vias = list.length > 1 && list.every(m => m.cx && m.xoWay !== undefined && m.session === list[0].session), t0 = vias ? Math.min(...list.map(tOf)) : 0; let semFase = 0, semCoh = 0;
+    for (const m of list) {
+      const ph = phaseOf(m), snr = !m.coh && m.q && m.q.snr, coh = m.coh || (snr ? Float64Array.from(snr, d => { const s = 10 ** (d / 10); return s / (1 + s); }) : null), lvl = m.source === 'file-cx' ? +m.lvlOff || 0 : 0;
+      if (!ph) semFase++; else if (!coh) semCoh++;
+      download(`${m.name.replace(/[\\/:*?"<>|]+/g, '-')} (Smaart).txt`, D.exportSmaart(m.name, measDb(m).map(v => v + lvl), { phase: ph, coh, shift: vias ? tOf(m) - t0 : 0, squared: val('smSq') }, G)); await sleep(350);
+    }
+    toast(`${list.length === 1 ? 'Arquivo exportado' : list.length + ' arquivos exportados'}. No Smaart: File > Import > ASCII.${vias ? ' As vias têm a mesma referência de tempo.' : ''}${semFase ? ` ${semFase} sem fase: só magnitude.` : ''}${semCoh ? ` ${semCoh} sem coerência medida: a coluna sai como 1.` : ''}`);
+  }
+  $('smExp').onclick = () => { const m = activeMeas(); exportSmaartFiles(m ? [m] : []); };
+  $('smExpAll').onclick = () => exportSmaartFiles(st.meas.filter(m => m.visible));
   const needF = () => { if (!st.filters.length) { toast('Calcule ou adicione filtros primeiro.'); return false; } return true; };
   const modeNote = () => ({ flat: 'SUBSTITUIÇÃO COMPLETA: a medição foi feita com o EQ de sala do processador PLANO. Programe estes filtros no lugar de qualquer EQ de sala anterior.',
     app: 'INCREMENTAL: a medição foi feita com o EQ anterior deste app JÁ PROGRAMADO. Estes filtros SE SOMAM aos que já estão no processador: não apague os anteriores. Se faltarem bandas, zere o EQ, meça de novo marcando "Plano" e calcule o conjunto completo.' }[st.eqBasis]
@@ -1735,6 +1786,7 @@
 
   // Perfil do processador: no PA2 o Auto-EQ só pode usar o que cabe nele
   function applyProc() {
+    roomFir();
     const L = curProc(), p = !!L, roomMax = L ? (L.roomPeqMax || L.peqMax) : 30;
     if (p) {
       $('maxF').value = Math.min(num('maxF'), roomMax); $('maxCut').value = Math.max(num('maxCut'), -L.peqGain); $('maxBoost').value = Math.min(num('maxBoost'), L.peqGain);
@@ -1763,7 +1815,7 @@
   ['maxF', 'maxCut', 'maxBoost'].forEach(id => $(id).addEventListener('change', () => { applyProc(); save(); }));
 
   // ---------------- API para o módulo de crossover (xover.js) ----------------
-  window.AEQ = { ink, isLight, ic, FONT, chartTitle, menos, curProc: () => curProc(), ask, st, D, G, $, val, num, toast, setStatus, sleep, download, fmtHz, COLORS, C, PAD, setupCanvas, freqAxes, curve,
+  window.AEQ = { ink, isLight, ic, FONT, chartTitle, menos, curProc: () => curProc(), ask, firPanel, st, D, G, $, val, num, toast, setStatus, sleep, download, fmtHz, COLORS, C, PAD, setupCanvas, freqAxes, curve,
     targetOpts, computeTarget, quality, checkLevels, renderLevels, measDb, addMeasurement, recordSweeps, processSweep, redraw, renderList, save, simulate: { applyBq, fftConv },
     get audio() { return st.audio; }, activeMeas };
   function setMode(mode) {
@@ -1835,7 +1887,7 @@
       if (id === 'exportar') return exportedAt ? { state: 'ok', sum: 'exportado nesta sessão' } : { state: 'todo', sum: nF ? 'pronto para exportar' : 'calcule o EQ antes' };
     } else {
       const X = window.XO && XO.getState(), xo = X && X.xo, res = X && X.res;
-      if (id === 'equip') { const e = equip(); if (xo) e.sum = `${xo.nWays} vias · ` + e.sum; return e; }
+      if (id === 'equip') { const e = equip(); if (xo) e.sum = `${xo.nWays} via${xo.nWays > 1 ? 's' : ''} · ` + e.sum; return e; }
       if (id === 'vias' && xo) { const n = xo.ways.filter(w => w.measId && st.meas.some(m => m.id === w.measId)).length; const np = Math.max(1, +xo.nPos || 1), ok = Array.from({ length: np }, (_, p) => xo.ways.every(w => st.meas.some(m => m.id === (p ? (w.extra || [])[p - 1] : w.measId)))).filter(Boolean).length;
         return { state: n < xo.ways.length ? 'todo' : ok < np ? 'warn' : 'ok', sum: np > 1 ? `${ok} de ${np} posições completas` : `${n} de ${xo.ways.length} vias medidas` }; }
       if (id === 'calc') { if (!res) return { state: 'todo', sum: 'ainda não calculado' }; const np = (res.problems || []).length;
