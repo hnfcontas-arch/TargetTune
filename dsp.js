@@ -1018,6 +1018,24 @@
    * o: {target (forma do alvo em dB, sem nível), slopes:['LR24',...], delayRange (ms), allowInvert, peqMax, maxBoost, eqFs} */
   // Projeto do crossover. Com o.asym (padrão), calcula duas soluções completas: com cortes iguais nos dois lados e com cortes
   // independentes (A7). Fica com a assimétrica só se o custo GLOBAL da soma final (depois de EQ, arredondamento e refino) cair ≥ 0,02.
+  // Inclinação suave exige corte mais alto para proteger a via de cima; a de 48 dB/oitava aceita um pouco mais baixo.
+  const slopeSafe = type => { const ord = parseInt(type.slice(2), 10) / 6; return ord <= 2 ? 1.4 : ord >= 8 ? 0.85 : 1; };
+  /* Cortes fora da faixa segura informada (ways[k].safeLo/safeHi). Só acontece com corte fixado pelo usuário ou quando as faixas das duas vias
+   * não se encontram: a busca normal respeita os limites. Não muda valor nenhum, só avisa. Folga de 1 % para o arredondamento do processador.
+   * Devolve [{k, pair, side: 'hp'|'lp', fc, limit, fixed, text}]. */
+  function cutWarnings(res, ways) {
+    const out = [], r = v => Math.round(v);
+    res.pairs.forEach((p, i) => {
+      const fixed = !!(p.fixed && p.fixed.fc), hp = res.ways[p.b].hp, lp = res.ways[p.a].lp, na = res.ways[p.a].name, nb = res.ways[p.b].name;
+      const why = fixed ? 'Este corte foi fixado por você.' : `As faixas seguras de ${na} e ${nb} não se encontram, e o app usou um ponto entre elas.`;
+      const safe = ways[p.b].safeLo, lim = hp ? safe * slopeSafe(hp.type) : 0, top = ways[p.a].safeHi;
+      if (hp && hp.fc < lim * 0.99) out.push({ k: p.b, pair: i, side: 'hp', fc: hp.fc, limit: lim, fixed,
+        text: `${nb} com corte de ${r(hp.fc)} Hz, abaixo do limite seguro de ${r(lim)} Hz. ${why} Abaixo do limite o falante pode ser danificado em volume alto.${Math.abs(lim - safe) > 1 ? ` O limite do falante é ${r(safe)} Hz; com inclinação de ${parseInt(hp.type.slice(2), 10)} dB/oitava, o app usa ${r(lim)} Hz.` : ''} Não programe este valor sem confirmar com o fabricante: ${fixed ? 'suba o corte ou desmarque "fixar em".' : 'confira as faixas no questionário ou use falantes que se sobreponham.'}` });
+      if (lp && lp.fc > top * 1.01) out.push({ k: p.a, pair: i, side: 'lp', fc: lp.fc, limit: top, fixed,
+        text: `${na} com corte de ${r(lp.fc)} Hz, acima do limite recomendado de ${r(top)} Hz. ${why} Acima do limite o falante pode distorcer e espalhar mal o som. ${fixed ? 'Baixe o corte ou desmarque "fixar em".' : 'Confira as faixas no questionário.'}` });
+    });
+    return out;
+  }
   function designCrossover(ways, o, grid = GRID) {
     const sym = designCore(ways, { ...o, _asym: false }, grid);
     sym.cost.assimetria = { testada: false };
@@ -1029,6 +1047,16 @@
     if (!info.usouAssimetrico) r.pairs.forEach(p => { p.asym = false; });
     return r;
   }
+  // Nível de uma via: mediana da diferença até o alvo no miolo da faixa segura (picos e vales isolados não contam)
+  function bandLevel(db, target, lo, hi, grid = GRID) {
+    const idx = f => Math.max(0, Math.min(grid.length - 1, Math.round(Math.log2(f / grid[0]) * PPO))), core = [];
+    for (let i = idx(lo * 1.25); i <= idx(hi / 1.25); i++) core.push(db[i] - target[i]);
+    return median(core);
+  }
+  // sets = [vias da posição 1, vias da posição 2, …]. Devolve o nível de cada via (dB, média das posições): a mesma conta que define os ganhos do crossover.
+  function wayLevels(sets, target, grid = GRID) {
+    return sets[0].map((_, k) => sets.reduce((s, ws) => s + bandLevel(smooth(cxDb(ws[k].re, ws[k].im), 3, grid), target, ws[k].safeLo, ws[k].safeHi, grid), 0) / sets.length);
+  }
   function designCore(ways, o, grid = GRID) {
     const n = ways.length, fs = o.eqFs || 48000, NG = grid.length;
     const idx = f => Math.max(0, Math.min(NG - 1, Math.round(Math.log2(f / grid[0]) * PPO)));
@@ -1037,8 +1065,7 @@
     // 1) nível de cada via e faixa utilizável (dentro dos limites seguros, sem queda > 6 dB e sem THD > 5 %)
     const P = [], uLo = [], uHi = [];
     ways.forEach((w, k) => {
-      const core = []; for (let i = idx(w.safeLo * 1.25); i <= idx(w.safeHi / 1.25); i++) core.push(mag[k][i] - o.target[i]);
-      P[k] = median(core);
+      P[k] = bandLevel(mag[k], o.target, w.safeLo, w.safeHi, grid);
       const ok = i => mag[k][i] - o.target[i] >= P[k] - 6 && !(w.q && w.q.thdR && w.q.thdR[i] < 26 && (!w.q.snr || w.q.snr[i] > 25));
       const a = idx(w.safeLo), b = idx(w.safeHi); let c = idx(Math.sqrt(w.safeLo * w.safeHi));
       if (!ok(c)) { let best = c, bv = -1e9; for (let i = a; i <= b; i++) if (mag[k][i] - o.target[i] > bv) { bv = mag[k][i] - o.target[i]; best = i; } c = best; }
@@ -1131,7 +1158,7 @@
       const fx = (o.fixed && o.fixed[k]) || {}; // corte/inclinação fixados pelo usuário
       const SLOPE_PEN = { LR24: 0, LR48: 0.15, BW24: 0.35, LR12: 0.45, BW18: 0.5, BW12: 0.6 };
       for (const type of (fx.type ? [fx.type] : o.slopes)) {
-        const ord = parseInt(type.slice(2), 10) / 6, fac = ord <= 2 ? 1.4 : ord >= 8 ? 0.85 : 1; // inclinação suave exige corte mais alto para a via de cima
+        const fac = slopeSafe(type);
         const fLo = Math.max(uLo[B], ways[B].safeLo * fac), fHi = Math.min(uHi[A], ways[A].safeHi), gap = fLo > fHi;
         const cands = []; if (fx.fc) cands.push(fx.fc); else if (gap) cands.push(Math.sqrt(fLo * fHi)); else for (let f = fLo; f <= fHi * 1.0001; f *= Math.pow(2, 1 / 12)) cands.push(f);
         const ctr = Math.sqrt(fLo * fHi), half = Math.max(0.25, Math.abs(Math.log2(fHi / fLo)) / 2);
@@ -1152,7 +1179,7 @@
         const pc = (key, f) => { if (!cache.has(key)) cache.set(key, f()); return cache.get(key); };
         for (const lt of types) for (const ht of types) for (const sl of steps) for (const sh of steps) {
           if (lt === ht && sl === sh) continue;
-          const lpFc = sym.fc * sl, hpFc = sym.fc * sh, ordH = parseInt(ht.slice(2), 10) / 6, facH = ordH <= 2 ? 1.4 : ordH >= 8 ? 0.85 : 1;
+          const lpFc = sym.fc * sl, hpFc = sym.fc * sh, facH = slopeSafe(ht);
           if (hpFc < Math.max(uLo[B], ways[B].safeLo * facH) * 0.9999 || lpFc > Math.min(uHi[A], ways[A].safeHi) * 1.0001) continue;
           const fcm = Math.sqrt(lpFc * hpFc), a = pc('a' + lt + sl, () => proc(A, { ...cfg[A], lp: { type: lt, fc: lpFc } })), b = pc('b' + ht + sh, () => proc(B, { ...cfg[B], hp: { type: ht, fc: hpFc }, delay: 0, pol: 1 }));
           const r = align(a, b, fcm, sym.tau, 0.0006, pols, 0.00002);
@@ -1349,19 +1376,20 @@
     });
     const anyDelay = res.ways.some(w => w.delayMs > 0.005);
     const ways = res.ways.map((w, k) => {
-      const o = {}, below = res.pairs.find(p => p.b === k), above = res.pairs.find(p => p.a === k);
+      const o = {}, solo = res.ways.length === 1, below = res.pairs.find(p => p.b === k), above = res.pairs.find(p => p.a === k);
       o.hp = below ? `Deixa os graves para ${nomes[below.a]} e poupa este falante.`
         : w.hp ? 'Protege o cone: abaixo desse ponto ele se move muito e quase não faz som. Já está incluído na fase e na soma previstas.'
           : c.low === 'sealed' ? 'Caixa selada: o ar preso segura o cone. Se o fabricante indicar um passa-altas, use-o.'
             : 'Sem proteção. Em caixa dutada, o cone fica solto abaixo da sintonia do duto: informe a sintonia ou o passa-altas do fabricante no passo 1.';
-      o.lp = above ? `Deixa os agudos para ${nomes[above.b]}.` : 'Não precisa: é a via mais aguda.';
-      o.gain = w.gain < -0.05 ? `Esta via toca ${n1(-w.gain)} dB mais forte que a mais fraca; baixar iguala as duas.` : 'É a via mais fraca, então serve de referência: as outras descem até ela, sem gastar potência.';
+      o.lp = above ? `Deixa os agudos para ${nomes[above.b]}.` : solo ? 'Não precisa: a caixa tem uma via só.' : 'Não precisa: é a via mais aguda.';
+      o.gain = solo ? 'Uma via só: não há outra para igualar. Ajuste o volume geral no amplificador.' : w.gain < -0.05 ? `Esta via toca ${n1(-w.gain)} dB mais forte que a mais fraca; baixar iguala as duas.` : 'É a via mais fraca, então serve de referência: as outras descem até ela, sem gastar potência.';
       if (w.delayMs > 0.005) {
         // compara com a via de baixo (a mais grave compara com a de cima), pelo atraso RELATIVO entre as duas
         const p = below || above, rel = res.ways[p.b].delayMs - res.ways[p.a].delayMs, t = { p, com: worst(p, 0), sem: worst(p, rel) }, other = nomes[p.a === k ? p.b : p.a];
         o.delay = t.com - t.sem > 0.3 ? `Coloca esta via em fase com ${other} (${n1(Math.abs(rel), 2)} ms de diferença entre as duas). Perto de ${hz(t.p.fc)}, sem essa diferença a soma ${perda(t.sem)}; com ela, ${perda(t.com)}.` : `Ajuste fino com ${other}: a soma quase não muda sem ele (${n1(Math.abs(t.com - t.sem))} dB perto de ${hz(t.p.fc)}).`;
-      } else o.delay = anyDelay ? 'É a via que chega por último no alinhamento; as outras esperam por ela.' : 'As vias já chegam alinhadas.';
-      if (!below) o.pol = 'Referência: a polaridade das outras vias é comparada com a desta.';
+      } else o.delay = anyDelay ? 'É a via que chega por último no alinhamento; as outras esperam por ela.' : solo ? 'Uma via só: não há outra para alinhar.' : 'As vias já chegam alinhadas.';
+      if (solo) o.pol = 'Uma via só: use a mesma polaridade nas caixas dos dois lados.';
+      else if (!below) o.pol = 'Referência: a polaridade das outras vias é comparada com a desta.';
       else if (c.allowInvert === false) o.pol = 'A inversão está desligada no questionário, então só a polaridade normal foi testada.';
       else if (!below.alt || !below.alt.terms) o.pol = `É a polaridade que soma melhor com ${nomes[below.a]}.`;
       else {
@@ -1419,7 +1447,7 @@
       peqGain: 15, peqGainStep: 0.1, qMin: 0.4, qMax: 128, qStep: 0.01, shelf: false, delayMax: 650, delayStep: 0.001, gainStep: 0.1, fs: 96000,
       sources: ['https://web.archive.org/web/20240103071139id_/https://www.xta.co.uk/wp-content/uploads/2014/07/4%20Series%20Manual%20Version%201p10.pdf'],
       notes: 'Modos 4×2 vias, 2×3 vias + 2 aux, 2×4 vias. Filtro de 48 dB/oit ocupa bandas de PEQ: com HPF e LPF de 48 dB sobram 5 bandas. Os 650 ms de delay são a soma de entrada e saída. Passo do Q: ASSUMIDO.' },
-    minidsp24hd: { id: 'minidsp24hd', brand: 'miniDSP', name: 'miniDSP 2x4 HD', maxWays: 4, slopes: S6, peqMax: 10, roomPeqMax: 10, roomPeqName: 'PEQ da entrada',
+    minidsp24hd: { id: 'minidsp24hd', brand: 'miniDSP', name: 'miniDSP 2x4 HD', fir: true, maxWays: 4, slopes: S6, peqMax: 10, roomPeqMax: 10, roomPeqName: 'PEQ da entrada',
       peqGain: 16, peqGainStep: 0.1, qMin: 0.1, qMax: 20, qStep: 0.01, shelf: true, delayMax: 80, delayStep: 0.02, gainStep: 0.1, fs: 96000,
       sources: ['https://www.audiohobby.eu/img/cms/MiniDSP/2x4-HD-Kit/pdf_MiniDSP_2x4-HD-Kit_2.pdf'],
       notes: '4 saídas: estéreo 2 vias ou mono até 4 vias. Faixa de Q: ASSUMIDA 0,1–20 (o manual não informa). Aceita também os biquads exportados pelo app (aba Exportar).' },
@@ -1448,7 +1476,7 @@
   const peqLine = (f, i, P) => `  ${i + 1}. ${f.type === 'PK' ? 'PEQ (bell)' : f.type} · ${f.fc} Hz · ${f.gain > 0 ? '+' : ''}${f.gain.toFixed(1)} dB · ${P && P.bwOct ? `BW ${q2bw(f.q).toFixed(2)} oit (Q ${f.q.toFixed(2)})` : `Q ${f.q.toFixed(2)} (BW ${q2bw(f.q).toFixed(2)} oit)`}`;
   function exportProcXover(res, P, meta) {
     const B = (P.bandNames && P.bandNames[res.ways.length]) || res.ways.map((_, k) => `SAÍDA ${k + 1}`);
-    const T = [`${P.name} — folha de ajuste (TargetTune)`, meta, `${res.ways.length} vias`, ''];
+    const T = [`${P.name} — folha de ajuste (TargetTune)`, meta, res.ways.length === 1 ? '1 via (faixa completa)' : `${res.ways.length} vias`, ''];
     res.ways.forEach((w, k) => {
       T.push(`== ${B[k]} (${w.name}) ==`,
         `  Passa-altas: ${w.hp ? `${w.hp.fc} Hz · ${nmT(w.hp.type)}` : 'desligado (ou o subsônico recomendado pelo fabricante da caixa)'}`,
@@ -1473,10 +1501,10 @@
       '', ...quantizePeq(on, P).map((f, i) => peqLine(f, i, P)), '', `Valores já arredondados para o ${P.name}. Depois meça de novo para conferir.`].join('\n') + '\n';
   }
   const pa2Bells = fl => fl.map((f, i) => `  BAND ${i + 1}: TYPE BELL · FREQUENCY ${f.fc} Hz · GAIN ${f.gain > 0 ? '+' : ''}${f.gain.toFixed(1)} dB · Q ${f.q.toFixed(2)}`);
-  const pa2Bands = n => n === 2 ? ['LOW', 'HIGH'] : ['LOW', 'MID', 'HIGH'];
+  const pa2Bands = n => n === 1 ? ['SAÍDA DA CAIXA'] : n === 2 ? ['LOW', 'HIGH'] : ['LOW', 'MID', 'HIGH'];
   const PA2_NOTE = 'Se o PA2 não tiver o valor exato, use o mais próximo. Depois meça de novo para conferir.';
   function exportPA2Xover(res, meta) {
-    const T = ['dbx DriveRack PA2 — folha de ajuste (TargetTune)', meta, `Configuração de saída: ${res.ways.length} vias`, ''], B = pa2Bands(res.ways.length);
+    const T = ['dbx DriveRack PA2 — folha de ajuste (TargetTune)', meta, `Configuração de saída: ${res.ways.length === 1 ? 'faixa completa, sem crossover' : res.ways.length + ' vias'}`, ''], B = pa2Bands(res.ways.length);
     const t = f => f.type.replace(/(LR|BW)/, '$1 ');
     res.ways.forEach((w, k) => {
       T.push(`== ${B[k]} (${w.name}) ==`, ' XOVER', `  HP FREQUENCY: ${w.hp ? w.hp.fc + ' Hz · HP TYPE: ' + t(w.hp) : 'OUT (ou o subsônico recomendado pelo fabricante da caixa)'}`,
@@ -1508,7 +1536,7 @@
       if (w.peq.length) { L.push('  EQ paramétrico:'); w.peq.forEach((f, i) => L.push(`    ${i + 1}. ${f.type} ${f.fc.toFixed(1)} Hz  ${f.gain.toFixed(1)} dB  Q ${f.q.toFixed(2)}`)); }
       L.push('');
     });
-    L.push('== Cruzamentos ==');
+    if (res.pairs.length) L.push('== Cruzamentos ==');
     res.pairs.forEach(p => L.push(`  ${res.ways[p.a].name} / ${res.ways[p.b].name}: ${p.fc.toFixed(0)} Hz ${p.type} · diferença de fase no corte ${p.phaseDiff.toFixed(0)}° · soma ${p.sumLoss.toFixed(1)} dB em relação à soma ideal${p.gap ? ' · ATENÇÃO: os alto-falantes não se sobrepõem bem nessa região' : ''}`));
     L.push(`  Planura prevista da soma: ±${res.flatness.toFixed(1)} dB (RMS) em relação ao alvo`);
     return L.join('\n') + '\n';
@@ -1566,6 +1594,68 @@
     for (let i = 0; i < grid.length; i += 2) L.push(`${grid[i].toFixed(3)} ${db[i].toFixed(3)}`);
     return L.join('\n') + '\n';
   }
+
+  /* Curva no formato de texto que o Smaart exporta e importa (File > Import > ASCII): colunas separadas por TAB, nome da curva na linha de cima.
+   * phase = {re, im} na grade; shift = atraso (s) somado à fase; coh = coerência ao quadrado (o Smaart mostra por padrão a raiz dela).
+   * Sem fase saem só frequência e magnitude. Sem coerência medida, a coluna sai com 1. Um ponto a cada 1/48 de oitava. */
+  function exportSmaart(name, db, { phase = null, coh = null, shift = 0, squared = false } = {}, grid = GRID) {
+    const nm = String(name).replace(/[\t\r\n]+/g, ' ').trim(), L = [`\t${nm}${phase ? '\t\t' : ''}`, 'Frequency (Hz)\tMagnitude (dB)' + (phase ? '\tPhase (degrees)\tCoherence' : '')];
+    for (let i = 0; i < grid.length; i += 2) {
+      if (!Number.isFinite(db[i])) continue;
+      let l = `${grid[i].toFixed(3)}\t${db[i].toFixed(2)}`;
+      if (phase) { let p = Math.atan2(phase.im[i], phase.re[i]) * 180 / Math.PI - 360 * grid[i] * shift; p -= 360 * Math.round(p / 360);
+        const c = coh ? Math.max(0, Math.min(1, coh[i] || 0)) : 1; l += `\t${p.toFixed(2)}\t${(squared ? c : Math.sqrt(c)).toFixed(3)}`; }
+      L.push(l);
+    }
+    return L.join('\r\n') + '\r\n';
+  }
+
+  // ---------- Filtros FIR ----------
+  const FIR_TAPS = [512, 1024, 2048, 4096, 8192, 16384, 32768, 65536];
+  // Resposta de um FIR (dB) em algumas frequências, pela definição (DFT direta)
+  function firDb(h, fs, freqs) {
+    return freqs.map(f => { const w = 2 * Math.PI * f / fs, c = Math.cos(w), s = Math.sin(w); let re = 0, im = 0, a = 1, b = 0;
+      for (let n = 0; n < h.length; n++) { if (n % 1024 === 0) { a = Math.cos(w * n); b = -Math.sin(w * n); } re += h[n] * a; im += h[n] * b; const t = a * c + b * s; b = b * c - a * s; a = t; }
+      return 20 * Math.log10(Math.hypot(re, im) + 1e-15); });
+  }
+  /* Transforma filtros (seções biquad) num FIR.
+   * phase 'min': a própria resposta ao impulso dos filtros. Mesma magnitude, mesma fase e sem atraso: as contas de delay continuam valendo.
+   * phase 'lin': mesma magnitude com fase linear; atrasa taps/2 amostras e muda a fase, então não serve para uma via que soma com outra.
+   * taps = 0 escolhe o menor tamanho com diferença de até 0,1 dB. refDb (na grade) = curva a conferir; sem ela, a dos próprios filtros.
+   * err = maior diferença em dB entre 20 Hz e 20 kHz. Abaixo de −40 dB tudo conta como −40 (o que está rejeitado não precisa ser igual). */
+  function makeFir({ secs, gain = 0, fs = 48000, taps = 0, phase = 'min', refDb = null }, grid = GRID) {
+    const g = Math.pow(10, gain / 20), max = taps || FIR_TAPS[FIR_TAPS.length - 1], full = new Float64Array(phase === 'lin' ? 131072 : max);
+    if (phase === 'lin') {
+      const N = full.length, im = new Float64Array(N), f = Float64Array.from({ length: N / 2 + 1 }, (_, k) => k * fs / N), F = sectionsCx(secs, fs, f);
+      for (let k = 0; k <= N / 2; k++) { full[k] = Math.hypot(F.re[k], F.im[k]); if (k && k < N / 2) full[N - k] = full[k]; }
+      fft(full, im, true);
+    } else {
+      full[0] = 1;
+      for (const c of secs) { let z1 = 0, z2 = 0; for (let n = 0; n < full.length; n++) { const x = full[n], y = c.b0 * x + z1; z1 = c.b1 * x - c.a1 * y + z2; z2 = c.b2 * x - c.a2 * y; full[n] = y; } }
+    }
+    const cut = n => { const h = new Float64Array(n);
+      if (phase === 'lin') for (let i = 0; i < n; i++) h[i] = g * full[(i - n / 2 + full.length) % full.length] * (0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, 4 * Math.min(i, n - i) / n))); // centro em n/2, bordas suaves em 1/4 de cada lado
+      else { const fade = Math.floor(n / 8); for (let i = 0; i < n; i++) { const r = i - (n - fade); h[i] = g * full[i] * (r > 0 ? 0.5 + 0.5 * Math.cos(Math.PI * r / fade) : 1); } } // fim suave, sem corte seco
+      return h; };
+    const pts = []; for (let i = 0; i < grid.length; i += 4) if (grid[i] >= 20 && grid[i] <= Math.min(20000, fs * 0.45)) pts.push(i);
+    const own = refDb ? null : sectionsCx(secs, fs, grid), ref = pts.map(i => Math.max(-40, refDb ? refDb[i] : 20 * Math.log10(Math.hypot(own.re[i], own.im[i]) + 1e-15))), fr = pts.map(i => grid[i]);
+    let best = null;
+    for (const n of taps ? [taps] : FIR_TAPS) {
+      const h = cut(n), d = firDb(h, fs, fr); let err = 0, fErr = fr[0]; d.forEach((v, i) => { const e = Math.abs(Math.max(-40, v - gain) - ref[i]); if (e > err) { err = e; fErr = fr[i]; } });
+      if (!best || err < best.err - 0.01) best = { h, taps: n, err, fErr, fs, phase, latencyMs: phase === 'lin' ? n / 2 / fs * 1000 : 0 };
+      if (err <= 0.1) break;
+    }
+    return best;
+  }
+  // Arquivos: WAV mono de 32 bits em ponto flutuante, texto (um coeficiente por linha) ou binário de 32 bits (ponto flutuante, little-endian)
+  function firWav(h, fs) {
+    const b = new ArrayBuffer(58 + h.length * 4), v = new DataView(b), s = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    s(0, 'RIFF'); v.setUint32(4, 50 + h.length * 4, true); s(8, 'WAVEfmt '); v.setUint32(16, 18, true); v.setUint16(20, 3, true); v.setUint16(22, 1, true); v.setUint32(24, fs, true); v.setUint32(28, fs * 4, true);
+    v.setUint16(32, 4, true); v.setUint16(34, 32, true); v.setUint16(36, 0, true); s(38, 'fact'); v.setUint32(42, 4, true); v.setUint32(46, h.length, true); s(50, 'data'); v.setUint32(54, h.length * 4, true);
+    h.forEach((x, i) => v.setFloat32(58 + i * 4, x, true)); return b;
+  }
+  const firTxt = h => Array.from(h, x => x.toExponential(9)).join('\n') + '\n';
+  function firBin(h) { const b = new ArrayBuffer(h.length * 4), v = new DataView(b); h.forEach((x, i) => v.setFloat32(i * 4, x, true)); return b; }
 
   // =====================================================================
   // ---------- Tempo real: função de transferência de dois canais ----------
@@ -1827,6 +1917,6 @@
 
   const api = { parseSmaart, smaartToGrid, compareTraces, cohAlert, weightDb, splMeter, toneCheck, MULTI_WIN,tfPlan, tfReset, tfAdd, tfRead, bandPower, bandCenters, groupDelay, unwrapPhase, octaveIR, envelopeIR, peakDb, schroederDb, stiFromIR, averageTraces, timeShift, compareFilterResponse, quantizePeq, fdwLength, arrivalIndex, onsetIndex, smoothCx, binsToGridCx, positionReport, fft, nextPow2, logGrid, GRID, PPO, logSweep, pinkNoise, bandNoise, bandEdges, deconvolve, windowIR, powerToGrid, irToResponse,
     smooth, varFrac, resampleToGrid, parseFreqTable, parseCxTable, importCx, targetShape, autoLevel, harmLimit, fitTarget, biquad, filterDb, eqDb, autoEQ, maxQ, naturalLow, tailFalling,
-    exportAPO, exportText, exportCamilla, exportBiquads, exportResponse, fdwResponse, xoSections, sectionsCx, deembed, designCrossover, designMulti, mergePositions, explainXover, cxDb, exportXoverText, exportXoverCamilla, PA2, PROCESSORS, exportProcXover, exportProcRoom, q2bw, bw2q, exportPA2Xover, exportPA2Room, analyzeSweep, assess, findNulls, findReflections, roomModes, median };
+    exportAPO, exportText, exportCamilla, exportBiquads, exportResponse, fdwResponse, xoSections, sectionsCx, deembed, designCrossover, designMulti, cutWarnings, wayLevels, exportSmaart, makeFir, firDb, firWav, firTxt, firBin, FIR_TAPS, mergePositions, explainXover, cxDb, exportXoverText, exportXoverCamilla, PA2, PROCESSORS, exportProcXover, exportProcRoom, q2bw, bw2q, exportPA2Xover, exportPA2Room, analyzeSweep, assess, findNulls, findReflections, roomModes, median };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DSP = api;
 })(typeof window !== 'undefined' ? window : globalThis);

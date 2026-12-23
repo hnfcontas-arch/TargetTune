@@ -183,6 +183,7 @@
   #xoFooter td{white-space:nowrap} #xoFooter td.xr-chips{white-space:normal}
   body.basic .adv{display:none !important} .advbar{padding:8px 12px;border-bottom:1px solid var(--line)} .advbar .hint{margin-top:6px} .advbar .seg button{padding:4px}
   .posbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap} .posbar .seg button{min-width:40px;padding:5px 8px;white-space:nowrap;flex:none} .linkbtn{border:0;background:none;padding:0;color:var(--acc);text-decoration:underline}
+  .firbox .g2{margin-top:6px} .firbad{color:var(--warn)} .lvtab td:last-child,.lvtab th:last-child{white-space:normal}
   .xr-pos{font-size:12px;margin:6px 0} .xr-pos th,.xr-pos td{padding:4px 4px;text-align:right;white-space:nowrap} .xr-pos td:first-child,.xr-pos th:first-child{text-align:left;width:auto} .xr-pos td.warn{color:var(--warn);font-weight:650} .xr-card>small{display:block;margin-top:6px;font-size:12px;line-height:1.45;color:var(--mut)}
   .xr-tech{overflow-x:auto} .xr-chips{text-align:left;font-size:12px} .xr-chips span{display:inline-block;margin:1px 6px 1px 0;padding:1px 7px;border-radius:4px;background:var(--panel2);white-space:nowrap}
   .waycard{background:var(--panel2);border-radius:6px;padding:6px 8px;display:flex;flex-direction:column;gap:4px}
@@ -507,6 +508,8 @@
       <label class="chk"><input type="checkbox" id="ovNames" checked>Nomes das curvas no gráfico</label>
       <label class="chk" title="Só na tela: desloca as outras curvas para a altura da ativa"><input type="checkbox" id="ovLevel">Igualar níveis na tela</label>
       <button id="btnAvg">Média das marcadas</button>
+      <button id="smExp" title="Texto com frequência, magnitude, fase e coerência. No Smaart Suite ou RT: File > Import > ASCII">Ativa para o Smaart</button>
+      <button id="smExpAll" title="Um arquivo por curva marcada. O navegador pode pedir permissão para baixar vários arquivos">Marcadas p/ Smaart</button>
       <button id="btnImport" title="Aceita vários arquivos de uma vez: Smaart, REW, Open Sound Meter">Importar .txt</button>
       <label class="f" for="avgType">Tipo da média</label>
       <select id="avgType" title="Como juntar as posições marcadas"><option value="pow" selected>Energia</option><option value="npow">Energia, níveis igualados</option><option value="wdb">dB, pela confiança</option><option value="db">dB simples</option></select>
@@ -622,6 +625,7 @@
       <button id="exResp">Medição .txt</button>
       <button id="exPred">Prevista .txt</button>
       <button id="exCopy" class="full">Copiar filtros (APO)</button>
+      <div id="firRoom" class="full"></div>
     </div>
   </details>
   <details class="room-only" id="sec-check">
@@ -687,8 +691,8 @@
 <input type="file" id="fileIn"accept=".txt,.csv,.frd,.cal" hidden>
 <dialog class="ask" id="ask" aria-labelledby="askTitle" aria-describedby="askText"><h2 id="askTitle"></h2><p id="askText"></p><div class="row" id="askBtns"></div></dialog>
 <div class="toast" id="toast"><span id="toastMsg" role="status"></span><button id="toastUndo" type="button" hidden>Desfazer</button><button id="toastX" type="button" aria-label="Fechar aviso">✕</button></div>
-<script src="dsp.js?v=1.34.0"></script>
-<script src="app.js?v=1.34.0"></script>
-<script src="xover.js?v=1.34.0"></script>
+<script src="dsp.js?v=1.36.0"></script>
+<script src="app.js?v=1.36.0"></script>
+<script src="xover.js?v=1.36.0"></script>
 </body>
 </html>
