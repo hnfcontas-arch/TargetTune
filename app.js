@@ -60,7 +60,7 @@
     'lfCut', 'lfSlope', 'hfCut', 'hfSlope', 'roomCurve', 'lfRise', 'lfRiseS', 'lfRiseE', 'hfFall', 'hfFallS', 'fLo', 'fHi', 'maxF', 'maxBoost',
     'overallBoost', 'maxCut', 'flat', 'smEq', 'eqFs', 'narrow', 'varyQ', 'allowLS', 'allowHS', 'cross',
     'cSnr', 'cThd', 'cRep', 'cCoh', 'cPos', 'cRefl', 'cRt', 'rL', 'rW', 'rH', 'useW', 'noNull',
-    'magAvg', 'cohBlank', 'liveSrc', 'avgType', 'tTol', 'phView', 'irView', 'irBand', 'irSch', 'rtaBand', 'rtaPeak', 'cmpNorm', 'keysOn', 'ovNames', 'ovLevel', 'cohAlertOn', 'smSq', 'smLvl', 'refGate', 'tFit', 'tFitAll', 'splW', 'splT', 'splRef', 'rgHz', 'rgW', 'rgLvl'];
+    'magAvg', 'cohBlank', 'liveSrc', 'avgType', 'tTol', 'phView', 'irView', 'irBand', 'irSch', 'rtaBand', 'rtaPeak', 'cmpNorm', 'keysOn', 'ovNames', 'ovLevel', 'cohAlertOn', 'smSq', 'smLvl', 'refGate', 'tFit', 'tFitAll', 'splW', 'splT', 'splRef', 'rgSom', 'rgHz', 'rgW', 'rgLvl'];
   const val = id => { const e = $(id); return e.type === 'checkbox' ? e.checked : e.value; };
   const num = id => parseFloat($(id).value) || 0;
   function save() {
@@ -927,7 +927,7 @@
     for (const c of chans) a.out.connect(a.outMerger, 0, c);
     a.route = spec;
   }
-  // ---------------- Gerador de ruído em banda ----------------
+  // ---------------- Gerador de sinal: tom senoidal ou ruído em banda ----------------
   // Tem nível próprio e vai direto ao canal de saída: não passa pela referência nem muda o nível das medições. Qualquer medição, teste ou sinal do app o desliga.
   const RG_HZ = [20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000]; // terços de oitava (IEC 61260)
   const rgTxt = f => String(+f.toFixed(f < 100 ? 1 : 0)).replace('.', ',') + ' Hz';
@@ -937,19 +937,24 @@
     const near = RG_HZ.reduce((b, f, i) => Math.abs(Math.log(f / rgFc)) < Math.abs(Math.log(RG_HZ[b] / rgFc)) ? i : b, 0), db = num('rgLvl'), [lo, hi] = D.bandEdges(rgFc, +val('rgW')), on = !!st.gen;
     $('rgF').value = near; $('rgF').setAttribute('aria-valuetext', rgTxt(rgFc));
     $('rgLvlV').textContent = String(db).replace('-', '−'); $('rgLvl').setAttribute('aria-valuetext', `${db} dB`);
-    putText($('rgInfo'), `Faixa: ${rgTxt(lo)} a ${rgTxt(hi)}`);
+    const tom = val('rgSom') === 'sine'; $('rgW').hidden = $('rgWLab').hidden = tom;
+    putText($('rgInfo'), tom ? 'Uma frequência só. Na sala, o volume muda bastante conforme o lugar em que você ouve.' : `Faixa: ${rgTxt(lo)} a ${rgTxt(hi)}`);
     if ($('btnRg').dataset.on !== String(on)) { $('btnRg').dataset.on = on; $('btnRg').className = (on ? 'stop' : 'go') + ' full'; $('btnRg').innerHTML = on ? ic('stop') + 'Desligar gerador' : ic('speaker') + 'Ligar gerador'; }
   }
-  const rgStatus = () => setStatus(`Gerador ligado: ${rgTxt(rgFc)}, ${String(num('rgLvl')).replace('-', '−')} dB`);
+  const rgStatus = () => setStatus(`Gerador ligado: ${val('rgSom') === 'sine' ? 'tom' : 'ruído'} de ${rgTxt(rgFc)}, ${String(num('rgLvl')).replace('-', '−')} dB`);
   function rgRoute() {
     const a = st.audio, g = st.gen; if (!a || !g) return; g.lvl.disconnect();
     for (const c of AP.outCh === 'lr' || !AP.outCh ? [0, 1] : [Math.min(+AP.outCh, a.nOut - 1)]) g.lvl.connect(a.outMerger, 0, c);
   }
   function rgFade(v, s) { const t = st.audio.ctx.currentTime; try { v.fade.gain.cancelScheduledValues(t); v.fade.gain.setTargetAtTime(0, t, s / 4); v.src.stop(t + s * 2); } catch (e) { /* já parado */ } }
-  function rgPlay(subida) { // troca o ruído com transição suave
-    const a = st.audio, g = st.gen, x = D.bandNoise(a.fs, rgFc, +val('rgW')), buf = a.ctx.createBuffer(1, x.length, a.fs); buf.copyToChannel(x, 0);
-    const v = { src: a.ctx.createBufferSource(), fade: a.ctx.createGain() }, t = a.ctx.currentTime;
-    v.src.buffer = buf; v.src.loop = true; v.fade.gain.setValueAtTime(0, t); v.fade.gain.linearRampToValueAtTime(1, t + subida); v.src.connect(v.fade); v.fade.connect(g.lvl); v.src.start();
+  const RG_RMS = Math.pow(10, -18 / 20); // mesmo volume elétrico do ruído em banda: −18 dBFS RMS com o nível em 0 dB
+  function rgPlay(subida) { // troca o som com transição suave
+    const a = st.audio, g = st.gen, tom = val('rgSom') === 'sine', t = a.ctx.currentTime;
+    if (tom && g.v && g.v.tom) { g.v.src.frequency.setTargetAtTime(rgFc, t, 0.015); return; } // já é um tom: só desliza até a nova frequência, sem estalo
+    const v = { tom, src: tom ? a.ctx.createOscillator() : a.ctx.createBufferSource(), fade: a.ctx.createGain() }, alto = tom ? RG_RMS * Math.SQRT2 : 1;
+    if (tom) { v.src.type = 'sine'; v.src.frequency.value = rgFc; }
+    else { const x = D.bandNoise(a.fs, rgFc, +val('rgW')), buf = a.ctx.createBuffer(1, x.length, a.fs); buf.copyToChannel(x, 0); v.src.buffer = buf; v.src.loop = true; }
+    v.fade.gain.setValueAtTime(0, t); v.fade.gain.linearRampToValueAtTime(alto, t + subida); v.src.connect(v.fade); v.fade.connect(g.lvl); v.src.start();
     if (g.v) rgFade(g.v, 0.1); g.v = v;
   }
   function startGen() {
@@ -966,7 +971,7 @@
   function rgChange() { rgUi(); save(); if (!st.gen) return; clearTimeout(stopGen.t); stopGen.t = setTimeout(() => { if (st.gen) { rgPlay(0.1); rgStatus(); } }, 120); } // espera o controle parar
   $('btnRg').onclick = () => st.gen ? stopGen() : startGen();
   $('rgF').oninput = () => { $('rgHz').value = RG_HZ[+$('rgF').value]; rgChange(); };
-  $('rgHz').onchange = $('rgW').onchange = rgChange;
+  $('rgHz').onchange = $('rgW').onchange = $('rgSom').onchange = rgChange;
   $('rgLvl').oninput = () => { rgUi(); save(); if (st.gen) { st.gen.lvl.gain.setTargetAtTime(Math.pow(10, num('rgLvl') / 20), st.audio.ctx.currentTime, 0.03); rgStatus(); } };
 
   function stopAudio() {
@@ -1310,6 +1315,7 @@
     const target = computeTarget(m), sm = D.smooth(measDb(m), smoothArg(val('smEq')), G);
     const t0 = performance.now();
     s.boostFrom = D.naturalLow(sm, target, G); // não força o sub abaixo do que ele reproduz
+    s.floor = D.targetFloor(targetOpts()); // nem gasta filtro onde o próprio alvo já cortou os graves
     const r = D.autoEQ(sm, target, s, G);
     st.filters = pa2Round([...manual, ...r.filters].sort((a, b) => a.fc - b.fc)); st.range = r.range; st.eqBasis = basis; st.eqFor = m.id;
     renderTable(); redraw(); save();
@@ -1349,7 +1355,7 @@
     ['kBefore', 'kPre', 'kQ'].forEach(id => $(id).closest('.val').classList.toggle('semvalor', $(id).textContent === '—'));
     $('kMode').textContent = st.filters.length ? ({ flat: 'substituição completa', app: 'incremental (soma ao EQ já programado)' }[st.eqBasis] || 'estado do processador desconhecido') : '—';
     $('kMode').style.color = st.filters.length && !['flat', 'app'].includes(st.eqBasis) ? 'var(--warn)' : ''; $('kMode').title = $('kMode').textContent;
-    renderPosReport();
+    renderPosReport(); boostHint();
   }
   function posRows(m) {
     const ids = m.posIds || [], list = [];
@@ -1360,11 +1366,20 @@
     return D.positionReport(list.map(({ x, role }) => ({ name: x.name, role, db: D.smooth(measDb(x), sv, G) })), eq, shape, a, b, G);
   }
   // Efeito previsto do EQ em cada posição: as que entraram na média (ajuste) e as outras visíveis (validação)
+  // EQ calculado de uma medição só (sem média de posições)
+  const eqMeas = () => st.meas.find(x => x.id === st.eqFor);
+  const singlePos = () => { const m = eqMeas(); return !!(m && !m.posIds && m.source !== 'demo' && st.filters.some(f => f.auto)); };
+  // O limite total vale para a soma dos filtros e pode anular o limite por filtro
+  function boostHint() {
+    const a = num('maxBoost'), b = num('overallBoost'), on = a > b; $('boostHint').hidden = !on;
+    putText($('boostHint'), on ? `⚠ Cada filtro pode reforçar até ${n1(a)} dB, mas a soma deles está limitada a ${n1(b)} dB pelo “Reforço máx. total”${document.body.classList.contains('basic') ? ' (aparece nas opções avançadas)' : ''}. Reforçar mais gasta potência e raramente ajuda.` : '');
+  }
   function renderPosReport() {
     const P = $('posReport'); if (!P) return; const aberto = !!P.querySelector('details[open]');
     const m = st.meas.find(x => x.id === st.eqFor) || activeMeas(); // a medição para a qual o EQ foi calculado
     if (!m || !st.filters.length || !st.range) { P.innerHTML = ''; return; }
-    const rep = posRows(m); if (!rep.length) { P.innerHTML = '<div class="hint" style="padding:4px 12px">Efeito por posição: meça mais de uma posição (e faça a média) para ver quem melhora e quem piora com este EQ.</div>'; return; }
+    const rep = posRows(m); if (!rep.length && singlePos()) { P.innerHTML = '<div class="hint" style="padding:4px 12px;color:var(--warn)">⚠ <b>Este EQ vale só para o ponto medido.</b> A 30–50 cm dali ele pode ajudar pouco ou até piorar, principalmente nos graves. Para uma área de escuta, meça de 3 a 9 posições, use “Média das marcadas” e recalcule; aqui aparece então o efeito em cada posição.</div>'; return; }
+    if (!rep.length) { P.innerHTML = '<div class="hint" style="padding:4px 12px">Efeito por posição: meça mais de uma posição (e faça a média) para ver quem melhora e quem piora com este EQ.</div>'; return; }
     const bad = rep.filter(r => r.delta > 0.5), local = rep.filter(r => r.delta <= 0.5 && r.worseAt && r.worseAt.db > 3);
     const nBom = rep.filter(r => r.delta < -0.5).length, nIgual = rep.length - nBom - bad.length;
     P.innerHTML = `<details class="posrep" ${aberto ? 'open' : ''}><summary>Efeito por posição: ${[nBom && `melhora em ${nBom}`, nIgual && `muda pouco em ${nIgual}`, bad.length && `<b style="color:var(--bad)">piora em ${bad.length}</b>`].filter(Boolean).join(' · ')}</summary><section><div class="hint"><b>Efeito previsto por posição</b> do EQ calculado para "${m.name}" (erro RMS em relação ao alvo, ${fmtHz(st.range[0])}–${fmtHz(st.range[1])} Hz, descontado o nível de cada posição; é previsão, não medição)</div>
@@ -1625,14 +1640,15 @@
   const modeNote = () => ({ flat: 'SUBSTITUIÇÃO COMPLETA: a medição foi feita com o EQ de sala do processador PLANO. Programe estes filtros no lugar de qualquer EQ de sala anterior.',
     app: 'INCREMENTAL: a medição foi feita com o EQ anterior deste app JÁ PROGRAMADO. Estes filtros SE SOMAM aos que já estão no processador: não apague os anteriores. Se faltarem bandas, zere o EQ, meça de novo marcando "Plano" e calcule o conjunto completo.' }[st.eqBasis]
     || 'ATENÇÃO: o estado do EQ do processador durante a medição é DESCONHECIDO. Antes de programar, zere o EQ de sala, meça de novo marcando "Plano" e recalcule; senão a correção pode ficar dobrada.');
+  const posNote = p => singlePos() ? `${p}ATENÇÃO: EQ calculado de UMA posição só (${eqMeas().name}). Ele vale para aquele ponto; para uma área de escuta, meça de 3 a 9 posições e recalcule pela média.\n` : '';
   const info = () => { const m = activeMeas(); return `Medição: ${m ? m.name : '—'} · alvo ${num('tLevel').toFixed(1)} dB · faixa ${st.range ? st.range.map(fmtHz).join('–') + ' Hz' : '—'} · fs ${val('eqFs')} Hz · preamp ${preamp().toFixed(1)} dB · índice de qualidade ${m ? quality(m).score + '/100' : '—'}${corrOn() ? ` · correção pelo Smaart ativa (${st.corr.date})` : ''}`; };
-  $('exAPO').onclick = () => needF() && download('autoeq_apo.txt', '# ' + modeNote() + '\n' + D.exportAPO(st.filters, preamp()));
-  $('exTxt').onclick = () => needF() && download('autoeq_filtros.txt', modeNote() + '\n' + D.exportText(st.filters, info()));
-  $('exCam').onclick = () => needF() && download('autoeq_camilladsp.yml', '# ' + modeNote() + '\n' + D.exportCamilla(st.filters));
+  $('exAPO').onclick = () => needF() && download('autoeq_apo.txt', '# ' + modeNote() + '\n' + posNote('# ') + D.exportAPO(st.filters, preamp()));
+  $('exTxt').onclick = () => needF() && download('autoeq_filtros.txt', modeNote() + '\n' + posNote('') + D.exportText(st.filters, info()));
+  $('exCam').onclick = () => needF() && download('autoeq_camilladsp.yml', '# ' + modeNote() + '\n' + posNote('# ') + D.exportCamilla(st.filters));
   $('exBq').onclick = () => needF() && download('autoeq_biquads.txt', D.exportBiquads(st.filters, +val('eqFs')));
   $('exResp').onclick = () => { const m = activeMeas(); if (m) download(m.name + '.txt', D.exportResponse(measDb(m), G, m.note)); };
   $('exPred').onclick = () => { const m = activeMeas(); if (m && needF()) { const eq = D.eqDb(st.filters, +val('eqFs'), G); download(m.name + '_prevista.txt', D.exportResponse(measDb(m).map((v, i) => v + eq[i]), G)); } };
-  $('exPA2').onclick = () => { const P = curProc(); if (!needF() || !P) return; try { download(`${P.name.replace(/[^\w]+/g, '_')}_eq_sala.txt`, D.exportProcRoom(st.filters, P, modeNote())); } catch (e) { toast('Não exportado: ' + e.message, { err: true }); } };
+  $('exPA2').onclick = () => { const P = curProc(); if (!needF() || !P) return; try { download(`${P.name.replace(/[^\w]+/g, '_')}_eq_sala.txt`, D.exportProcRoom(st.filters, P, modeNote() + (singlePos() ? '\n' + posNote('').trim() : ''))); } catch (e) { toast('Não exportado: ' + e.message, { err: true }); } };
   $('exCopy').onclick = async () => { if (!needF()) return; await navigator.clipboard.writeText(D.exportAPO(st.filters, preamp())); toast('Filtros copiados no formato Equalizer APO.'); };
 
   // ---------------- Ligações de UI ----------------

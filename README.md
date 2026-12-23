@@ -40,7 +40,7 @@ O REW é referência em medição por sweep e EQ de sala. O Smaart e o Open Soun
 - Sweep logarítmico, ruído rosa, música ou sinal externo.
 - Magnitude, fase, atraso de grupo, impulso, coerência, RTA, espectrograma e medidor de SPL.
 - **Nota de qualidade de cada medição**, com a causa provável do problema e o que fazer.
-- Calibração do microfone por arquivo e gerador de ruído em banda.
+- Calibração do microfone por arquivo e gerador de tom senoidal e de ruído em banda.
 
 ![EQ de sala no TargetTune: medição, curva-alvo, filtros calculados e resposta prevista](docs/sala-eq.jpg)
 

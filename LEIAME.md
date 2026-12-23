@@ -42,6 +42,16 @@ Dois gráficos, um embaixo do outro, no mesmo eixo de frequência:
   - Têm fase: medições por sweep, capturas do ruído rosa feitas a partir desta versão e arquivos importados com coluna de fase. Arquivos só de magnitude e médias de posições não têm fase, e o gráfico diz isso em vez de inventar uma.
 - Abas do gráfico de baixo: Fase, Impulso, RTA, Espectrograma, Coerência, Comparar, Filtros e Qualidade. O botão **Como ler** explica a aba aberta e lista os atalhos.
 
+## Novidades da versão 1.37.0
+Mudanças que vieram de comparar o app com o REW na mesma caixa, em três posições. A medição em si não mudou: os dois programas concordaram.
+- **Repetições que falham em parte da faixa agora reprovam a medição.** Antes, só a mediana contava, e uma varredura com defeito em 2 oitavas passava. Se as repetições diferirem em meia oitava seguida ou mais (fora do que já é ruído), aparece um erro, a nota cai e o critério *Maior faixa com repetições diferentes* fica reprovado.
+- **O Auto-EQ não cria mais filtros abaixo do corte de graves do alvo.** Ele começa onde o corte já baixou o alvo em 6 dB, mesmo que a *Faixa de ajuste* comece antes.
+- **Filtros com ganho quase zero são retirados**, para não ocupar bandas do processador à toa.
+- **Aviso quando o reforço total limita o reforço por filtro.** Aparece embaixo dos dois campos.
+- **Aviso de EQ calculado em uma posição só**, na tela e nos arquivos exportados (texto, Equalizer APO, CamillaDSP e folha do processador).
+- **Gerador com tom puro.** O gerador (passo 1) agora toca um tom senoidal limpo na frequência ajustada, e esse é o padrão. Mudar a frequência com o som ligado desliza de uma para a outra, sem estalo. O ruído em banda continua disponível no campo *Som*.
+- Projetos salvos antes abrem normalmente. Os filtros guardados neles só mudam se você recalcular o EQ.
+
 ## Novidades da versão 1.36.0
 - **Exportar FIR** (passo *Exportar* da Sala e passo 3 das Vias). Gera os filtros como FIR em WAV de 32 bits float, texto (um coeficiente por linha) ou binário float de 32 bits. O número de coeficientes pode ser automático ou escolhido (512 a 65536), e o app mostra quanto o FIR difere da curva prevista.
   - *Sala*: um arquivo com todos os filtros ligados e o volume já reduzido para não saturar. A fase pode ser a mesma dos filtros (sem atraso) ou linear (atrasa o som).
