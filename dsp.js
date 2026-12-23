@@ -425,6 +425,11 @@
     const s = smooth(db, 3, grid); for (let i = 0; i < grid.length && grid[i] < 200; i++) if (grid[i] >= 20 && s[i] >= target[i] - 6) return grid[i] <= 20.5 ? 0 : grid[i];
     return 0;
   }
+  // Onde o corte de graves do alvo já derrubou o nível em 6 dB. Dali para baixo o alvo despenca, qualquer resto de som parece "sobrar"
+  // e o Auto-EQ gastava filtros numa região que já está muito abaixo do resto. 0 = alvo sem corte de graves.
+  function targetFloor(opts) {
+    return opts && opts.lfCut > 0 && opts.lfSlope > 0 ? opts.lfCut / Math.pow(Math.pow(10, 0.6) - 1, 3 / opts.lfSlope) : 0;
+  }
   function maxQ(f, gain, s) {
     let q;
     if (f < 200) q = s.allowNarrow ? 15 : 5;
@@ -436,10 +441,12 @@
   }
 
   /* s = {fs, fLo, fHi, maxFilters, maxBoost, overallBoost, maxCut, flatness, allowNarrow, varyQ,
-   *      allowLS, allowHS, restrictToCrossings, fixed:[filtros manuais], boostFrom: Hz (abaixo disso não reforça)} */
+   *      allowLS, allowHS, restrictToCrossings, fixed:[filtros manuais], boostFrom: Hz (abaixo disso não reforça),
+   *      floor: Hz (abaixo disso não cria filtro nem conta erro; ver targetFloor)} */
   function autoEQ(meas, target, s, grid = GRID) {
     const fs = s.fs || 48000;
-    let iLo = grid.findIndex(f => f >= s.fLo), iHi = grid.length - 1;
+    const from = s.floor > s.fLo && s.floor < s.fHi / 2 ? s.floor : s.fLo;
+    let iLo = grid.findIndex(f => f >= from), iHi = grid.length - 1;
     while (grid[iHi] > s.fHi) iHi--;
     if (s.restrictToCrossings) {
       let a = iLo; while (a < iHi && meas[a] < target[a]) a++;
@@ -599,6 +606,12 @@
       let hit = -1; filters.forEach((f, i) => { if (f.type === 'PK' && f.gain > 0 && (hit < 0 || f.gain < filters[hit].gain) && filters.some(g => g.type === 'PK' && g.gain < 0 && Math.abs(Math.log2(g.fc / f.fc)) < oct)) hit = i; });
       if (hit < 0) break;
       filters.splice(hit, 1); resp.length = filters.length; optimize(40);
+    }
+    // O reajuste pode zerar um filtro que antes tinha ganho: ele ocuparia uma banda do processador sem fazer nada. Sai o menor de cada vez.
+    for (;;) {
+      let k = -1; filters.forEach((f, i) => { if (Math.abs(f.gain) < Math.min(0.5, s.flatness / 2) && (k < 0 || Math.abs(f.gain) < Math.abs(filters[k].gain))) k = i; });
+      if (k < 0) break;
+      filters.splice(k, 1); resp.length = filters.length; optimize(40);
     }
     filters.sort((a, b) => a.fc - b.fc);
     return { filters: filters.map(f => ({ type: f.type, fc: f.fc, gain: f.gain, q: f.q, enabled: true, auto: true })), range: [fLo, fHi] };
@@ -787,6 +800,20 @@
     return out;
   }
 
+  // Maior faixa seguida (em oitavas) em que as repetições diferem mais que o limite. Falhas de até 1/6 de oitava no meio não a interrompem.
+  // Onde o sinal está perto do ruído não conta: ali a diferença é do ruído, que já tem aviso próprio.
+  const REP_WIDE = 0.5;
+  function repeatGap(repStd, snr, maxRep, minSnr, iLo, iHi, grid = GRID) {
+    let best = { oct: 0, f1: null, f2: null }, a = -1, last = -1; const gap = PPO / 6;
+    const close = () => { if (a >= 0 && (last - a + 1) / PPO > best.oct) best = { oct: (last - a + 1) / PPO, f1: grid[a], f2: grid[last] }; };
+    for (let i = iLo; i <= iHi; i++) {
+      if (!(repStd[i] > maxRep) || (snr && snr[i] < minSnr)) continue;
+      if (a < 0 || i - last > gap) { close(); a = i; }
+      last = i;
+    }
+    close(); return best;
+  }
+
   /* Avaliação final: findings + peso por frequência + nota.
    * m = {db, source, q:{...}, spatialStd?, positions?, coh?}; c = critérios e contexto */
   function assess(m, c, grid = GRID) {
@@ -829,7 +856,9 @@
       const bad = new Uint8Array(grid.length);
       for (let i = 0; i < grid.length; i++) { w[i] *= 1 - 0.7 * ramp(q.repStd[i], c.maxRep, c.maxRep * 3); bad[i] = q.repStd[i] > c.maxRep ? 1 : 0; }
       const bands = bandsBelow(bad, grid, iLo, iHi);
-      if (bands.length) add('warn', 'rep', 'Repetições não coincidem', `Diferença > ${c.maxRep} dB entre sweeps em ${bands.join(', ')}. Ruído intermitente, alguém se movendo ou microfone mexido. Meça de novo em silêncio.`);
+      const wide = repeatGap(q.repStd, q.snr, c.maxRep, c.minSnr, iLo, iHi, grid);
+      if (wide.oct >= REP_WIDE) add('err', 'rep', 'Repetições diferentes em uma faixa larga', `De ${fmtF(wide.f1)} a ${fmtF(wide.f2)} as repetições diferem mais de ${c.maxRep} dB: uma delas provavelmente falhou (corte no áudio, ruído ou alguém se movendo) e a média saiu errada aí. Refaça a medição, de preferência com 3 repetições.`);
+      else if (bands.length) add('warn', 'rep', 'Repetições não coincidem', `Diferença > ${c.maxRep} dB entre sweeps em ${bands.join(', ')}. Ruído intermitente, alguém se movendo ou microfone mexido. Meça de novo em silêncio.`);
     }
     if (q.jitterMs > 0.3) add('err', 'jit', 'Atraso variou entre repetições', `Variação de ${q.jitterMs.toFixed(2)} ms: relógio de áudio instável (Bluetooth/AirPlay ou interfaces diferentes para entrada e saída). Use caixa ligada por cabo e a mesma interface.`);
     if (q.delayMs > 120) add('warn', 'lat', 'Atraso do sistema muito alto', `${q.delayMs.toFixed(0)} ms — típico de Bluetooth/AirPlay ou TV com processamento. Prefira conexão com fio e desative “modos de som” do receptor/TV.`);
@@ -903,6 +932,9 @@
     const sl = a => Array.from(a).slice(iLo, iHi + 1), crit = [];
     crit.push({ name: 'SNR mediana na faixa', value: q.snr ? median(sl(q.snr)) : null, unit: 'dB', limit: `≥ ${c.minSnr}`, ok: q.snr ? median(sl(q.snr)) >= c.minSnr : null });
     crit.push({ name: 'Repetibilidade entre sweeps (mediana)', value: q.repStd ? median(sl(q.repStd)) : null, unit: 'dB', limit: `≤ ${c.maxRep}`, ok: q.repStd ? median(sl(q.repStd)) <= c.maxRep : null });
+    // a mediana não enxerga uma falha que pega só parte da faixa
+    const rw = q.repStd ? repeatGap(q.repStd, q.snr, c.maxRep, c.minSnr, iLo, iHi, grid).oct : null;
+    crit.push({ name: 'Maior faixa com repetições diferentes', value: rw, unit: 'oit.', limit: `< ${REP_WIDE}`, ok: rw === null ? null : rw < REP_WIDE });
     crit.push({ name: 'Variação do atraso entre repetições', value: q.jitterMs !== undefined ? q.jitterMs : null, unit: 'ms', limit: '≤ 0,3', ok: q.jitterMs !== undefined ? q.jitterMs <= 0.3 : null });
     crit.push({ name: 'Coerência mediana', value: m.coh ? median(sl(m.coh)) : null, unit: '', limit: `≥ ${c.cohThr}`, ok: m.coh ? median(sl(m.coh)) >= c.cohThr : null });
     const rStrong = q.reflections && q.reflections.length ? Math.max(...q.reflections.map(r => r.db)) : null;
@@ -1916,7 +1948,7 @@
   }
 
   const api = { parseSmaart, smaartToGrid, compareTraces, cohAlert, weightDb, splMeter, toneCheck, MULTI_WIN,tfPlan, tfReset, tfAdd, tfRead, bandPower, bandCenters, groupDelay, unwrapPhase, octaveIR, envelopeIR, peakDb, schroederDb, stiFromIR, averageTraces, timeShift, compareFilterResponse, quantizePeq, fdwLength, arrivalIndex, onsetIndex, smoothCx, binsToGridCx, positionReport, fft, nextPow2, logGrid, GRID, PPO, logSweep, pinkNoise, bandNoise, bandEdges, deconvolve, windowIR, powerToGrid, irToResponse,
-    smooth, varFrac, resampleToGrid, parseFreqTable, parseCxTable, importCx, targetShape, autoLevel, harmLimit, fitTarget, biquad, filterDb, eqDb, autoEQ, maxQ, naturalLow, tailFalling,
+    smooth, varFrac, resampleToGrid, parseFreqTable, parseCxTable, importCx, targetShape, autoLevel, harmLimit, fitTarget, biquad, filterDb, eqDb, autoEQ, maxQ, naturalLow, targetFloor, repeatGap, tailFalling,
     exportAPO, exportText, exportCamilla, exportBiquads, exportResponse, fdwResponse, xoSections, sectionsCx, deembed, designCrossover, designMulti, cutWarnings, wayLevels, exportSmaart, makeFir, firDb, firWav, firTxt, firBin, FIR_TAPS, mergePositions, explainXover, cxDb, exportXoverText, exportXoverCamilla, PA2, PROCESSORS, exportProcXover, exportProcRoom, q2bw, bw2q, exportPA2Xover, exportPA2Room, analyzeSweep, assess, findNulls, findReflections, roomModes, median };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DSP = api;
 })(typeof window !== 'undefined' ? window : globalThis);
