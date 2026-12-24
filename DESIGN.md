@@ -272,3 +272,11 @@ Auditoria WCAG 2.1 AA de 23/12/2026. O que passou a valer:
 - **Curva prevista:** `PRED_DASH` (app.js), traço longo, em todos os gráficos. A medição ativa é a única contínua entre as duas.
 - **Perguntas:** `ask()` (app.js) abre um `<dialog>` com botões nomeados. Use quando "OK / Cancelar" não descrever as opções; o retorno `null` (Cancelar ou Esc) é sempre desistir. `confirm()` continua nos casos de "fazer ou não fazer".
 - **Limites dos filtros:** `filterLimits()` (app.js). Valor fora do limite não entra no cálculo: o campo recebe `aria-invalid` e a linha de baixo diz o limite e o valor que continua valendo.
+
+## Medição ativa, rascunho e passos (v1.38)
+
+- **Medição ativa por modo:** `st.active` é a do modo na tela e `st.activeBy` guarda a do outro. `isXo()` separa vias e soma do crossover das medições de sala; `pickActive()` escolhe a substituta. Se a ativa não é a do EQ (`st.eqFor`), `#kFor` avisa no indicador de desvio.
+- **Vias fora da Sala:** ao desenhar ou juntar medições marcadas, use `shown(m)` e não `m.visible`. A marca da via fica guardada para o modo Vias.
+- **Não salvo:** `workSig()` resume o que vai para o arquivo; `markSaved()` guarda o resumo ao salvar ou abrir. Ajuste que só muda a tela entra em `SO_TELA`. Falha do `localStorage` passa por `draftOk()`: aviso com ação, texto no cabeçalho e pergunta ao sair.
+- **Notificação com ação:** `toast(msg, { act: [texto, função] })`.
+- **Passos:** começa aberto só o primeiro que não está pronto. Ao concluir um, `updateSteps()` abre o próximo e não fecha nenhum. O estado aberto/fechado vale para a sessão, não fica gravado.

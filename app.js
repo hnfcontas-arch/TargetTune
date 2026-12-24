@@ -47,13 +47,28 @@
 
   // ---------------- Estado ----------------
   const st = {
-    meas: [], active: null, cal: null, corr: null, house: null, filters: [], range: null,
+    meas: [], active: null, activeBy: {}, cal: null, corr: null, house: null, filters: [], range: null,
     show: { meas: true, target: true, eq: true, pred: true, coh: true }, lockF: null,
     lower: 'ph', y: null, fileMode: null,
     audio: null, live: null, busy: false,
   };
   let nextColor = 0;
   const PRED_DASH = [18, 5]; // traço longo da curva prevista: ao lado da medição (contínua), a cor não basta (WCAG 1.4.1)
+
+  // ---------------- Medição ativa de cada modo ----------------
+  // st.active é a do modo na tela; a do outro modo fica em st.activeBy. Assim, medir uma via não troca a medição que o EQ de sala usa.
+  const modeKey = () => st.mode === 'xover' ? 'xover' : 'room';
+  const isXo = m => m.xoWay !== undefined || !!m.xoSum || !!(window.XO && XO.getState().xo.verifyId === m.id); // via ou soma do crossover
+  // Uma via sozinha não é uma medição da sala: no modo Sala ela não entra no gráfico, na média nem nas "marcadas". A marca (m.visible) continua valendo nas Vias.
+  const isVia = m => m.xoWay !== undefined, foraDaSala = m => isVia(m) && modeKey() === 'room', shown = m => m.visible && !foraDaSala(m);
+  function pickActive(mode, id) { // a guardada, se ainda existe; senão, uma do tipo certo
+    const ult = fn => st.meas.filter(fn).pop(), m = st.meas.find(x => x.id === id)
+      || (mode === 'room' ? st.meas.find(x => x.id === st.eqFor && !isXo(x)) || ult(x => !isXo(x)) : ult(isXo) || ult(() => true));
+    return m ? m.id : null;
+  }
+  const allActive = () => ({ ...st.activeBy, [modeKey()]: st.active });
+  // versões até a 1.37 guardavam uma só para os dois modos: se era uma via, não serve para a sala
+  const readActive = d => d.activeBy ? { ...d.activeBy } : { xover: d.active, room: st.meas.some(m => m.id === d.active && !isXo(m)) ? d.active : null };
 
   // ---------------- Persistência ----------------
   const SETTINGS = ['procSel', 'micSel', 'dspState', 'outLvl', 'sig', 'sweepLen', 'reps', 'fftPow', 'avgT', 'winL', 'winR', 'smView', 'tType', 'tLevel', 'tAuto',
@@ -69,31 +84,64 @@
       const s = {}; SETTINGS.forEach(id => s[id] = val(id));
       localStorage.setItem('aeqm.settings', JSON.stringify(s));
       const typed = (k, v) => (v instanceof Float64Array || v instanceof Uint8Array) ? Array.from(v, x => Number.isFinite(x) ? +x.toPrecision(5) : 0) : v;
-      localStorage.setItem('aeqm.data', JSON.stringify({
+      localStorage.setItem('aeqm.data', JSON.stringify({ activeBy: allActive(),
         meas: st.meas.map(m => ({ ...m, db: Array.from(m.db, v => +v.toFixed(3)), ir: undefined })),
         active: st.active, cal: st.cal, corr: st.corr, house: st.house, filters: st.filters, range: st.range, eqBasis: st.eqBasis, eqFor: st.eqFor, projectName: st.projectName, nextColor }, typed));
-    } catch (e) { /* cota cheia: ignora */ }
+      draftOk('app', true);
+    } catch (e) { console.warn('rascunho não gravado', e); draftOk('app', false); }
   }
+  // Rascunho automático (no navegador) e arquivo do projeto. O rascunho não guarda o impulso e pode falhar por falta de espaço:
+  // o cabeçalho mostra quando há algo que ainda não foi para o arquivo, e a falha do rascunho é avisada.
+  const draft = { app: true, xo: true, saved: null, h: 0 };
+  try { draft.saved = localStorage.getItem('aeqm.saved'); } catch (e) { /* sem acesso: conta como não salvo */ }
+  const SO_TELA = new Set(['outLvl', 'sig', 'smView', 'avgT', 'phView', 'irView', 'irBand', 'irSch', 'rtaBand', 'rtaPeak', 'cmpNorm', 'keysOn', 'ovNames', 'ovLevel', 'cohAlertOn', 'liveSrc', 'splW', 'splT', 'splRef', 'rgSom', 'rgHz', 'rgW', 'rgLvl']);
+  const temTrabalho = () => !!(st.meas.length || st.filters.length);
+  function workSig() { // resumo do que iria para o arquivo, sem o que só muda a tela; igual antes e depois de recarregar a página
+    const s = SETTINGS.filter(id => !SO_TELA.has(id) && !(id === 'tLevel' && val('tAuto'))).map(id => val(id));
+    const meas = st.meas.map(m => [String(m.id), m.name, m.color, m.note, m.off, m.dspState, m.dComp, m.lvlOff]);
+    const t = JSON.stringify([s, meas, st.cal, st.corr, st.house, st.filters, st.range, st.eqBasis, window.XO ? XO.getState().xo : null],
+      (k, v) => ArrayBuffer.isView(v) ? Array.from(v) : typeof v === 'number' ? +v.toPrecision(5) : v);
+    let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0;
+    return t.length + '-' + h;
+  }
+  const isDirty = () => temTrabalho() && workSig() !== draft.saved;
+  function draftOk(k, ok) {
+    const antes = draft.app && draft.xo; draft[k] = ok;
+    // espera a mensagem da própria medição, para esta não ser coberta por ela
+    if (antes && !ok) setTimeout(() => toast('O navegador não conseguiu guardar o rascunho automático (sem espaço ou bloqueado). Salve o projeto num arquivo para não perder o trabalho.', { err: true, act: ['Salvar projeto', () => $('btnSave').click()] }), 60);
+    clearTimeout(draft.h); draft.h = setTimeout(syncDirty, 250);
+  }
+  function syncDirty() {
+    const d = isDirty(), falha = d && !(draft.app && draft.xo), b = $('btnSave'), t = $('saveState');
+    b.classList.toggle('dirty', d); b.classList.toggle('fail', falha);
+    t.textContent = falha ? 'não salvo: rascunho automático parado' : d ? 'alterações não salvas' : ''; t.classList.toggle('fail', falha);
+    t.title = falha ? 'O navegador não conseguiu guardar o rascunho. Se fechar agora, o trabalho recente se perde.' : 'O rascunho fica neste navegador, sem o impulso das medições. Salve o projeto para guardar tudo.';
+    b.setAttribute('aria-label', 'Salvar' + (falha ? ' (não salvo: rascunho automático parado)' : d ? ' (há alterações não salvas)' : ''));
+  }
+  function markSaved(sig = workSig()) { draft.saved = sig; try { localStorage.setItem('aeqm.saved', sig); } catch (e) { /* vale até fechar */ } syncDirty(); }
+  // só pergunta ao sair quando fechar perde trabalho de verdade
+  window.addEventListener('beforeunload', e => { if (!(draft.app && draft.xo) && isDirty()) { e.preventDefault(); e.returnValue = ''; } });
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem('aeqm.settings') || '{}');
       for (const [k, v] of Object.entries(s)) { const e = $(k); if (!e) continue; if (e.type === 'checkbox') e.checked = v; else e.value = v; }
       const d = JSON.parse(localStorage.getItem('aeqm.data') || 'null');
-      if (d) { st.meas = d.meas.map(m => ({ ...m, db: Float64Array.from(m.db) })); st.active = d.active; st.cal = d.cal; st.corr = d.corr || null; st.house = d.house; st.range = d.range || null; st.filters = d.filters || []; st.eqBasis = d.eqBasis; st.eqFor = d.eqFor; st.projectName = d.projectName || ''; nextColor = d.nextColor || 0; }
+      if (d) { st.meas = d.meas.map(m => ({ ...m, db: Float64Array.from(m.db) })); st.active = d.active; st.cal = d.cal; st.corr = d.corr || null; st.house = d.house; st.range = d.range || null; st.filters = d.filters || []; st.eqBasis = d.eqBasis; st.eqFor = d.eqFor; st.projectName = d.projectName || ''; nextColor = d.nextColor || 0; st.activeBy = readActive(d); st.active = pickActive('room', st.activeBy.room); }
     } catch (e) { /* ignora */ }
   }
 
   // ---------------- Utilidades ----------------
   // Aviso: 6 s na tela (8 s com "Desfazer"); erro fica até fechar. O tempo para enquanto o mouse ou o foco está no aviso.
   let undos = [], toastErr = false, toastDe = null;
-  function toast(msg, { err = false } = {}) {
+  function toast(msg, { err = false, act = null } = {}) { // act: [texto, função], botão extra no aviso
     const t = $('toast'), m = $('toastMsg'); toastErr = err; m.setAttribute('role', err ? 'alert' : 'status'); m.textContent = msg;
     t.classList.toggle('err', err); t.classList.add('on'); $('toastUndo').hidden = !undos.length; toastTimer();
+    const b = $('toastAct'); b.hidden = !act; b.textContent = act ? act[0] : ''; b.onclick = act ? () => { closeToast(); act[1](); } : null;
   }
   function toastTimer() { clearTimeout(toast.h); if (!toastErr) toast.h = setTimeout(closeToast, undos.length ? 8000 : 6000); }
   function closeToast() {
     const t = $('toast'), dentro = t.contains(document.activeElement); clearTimeout(toast.h); undos = []; toastErr = false;
-    t.classList.remove('on'); $('toastMsg').textContent = ''; $('toastUndo').hidden = true;
+    t.classList.remove('on'); $('toastMsg').textContent = ''; $('toastUndo').hidden = $('toastAct').hidden = true;
     if (dentro && toastDe && toastDe.isConnected) toastDe.focus();
   }
   // Exclusões seguidas se acumulam: "Desfazer" devolve todas, da última para a primeira
@@ -301,7 +349,7 @@
       curve(ctx, X, Yc, cohTop, C.coh + 'cc', 1.4, [2, 2]); if (bl > 0) { ctx.strokeStyle = C.coh + '66'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(PAD.l, Yc(bl)); ctx.lineTo(w - PAD.r, Yc(bl)); ctx.stroke(); ctx.setLineDash([]); }
     }
     series.o = [];
-    if (st.show.meas) for (const mm of st.meas) if (mm.visible && mm.id !== st.active) {
+    if (st.show.meas) for (const mm of st.meas) if (shown(mm) && mm.id !== st.active) {
       const off = ovOff(mm, m), v = D.smooth(measDb(mm), sv, G).map(x => x + off); series.o.push({ name: mm.name, color: mm.color, v, off, dash: dashOf(mm) }); curve(ctx, X, Y, blank(v, mm.coh), mm.color + 'cc', 1.5, dashOf(mm));
     }
     const mSm = m ? D.smooth(measDb(m), sv, G).map(v => v + manOff(m)) : null;
@@ -323,7 +371,7 @@
       ctx.font = 'bold 12px ' + FONT; const tw = ctx.measureText(txt).width + 14, ly = h - PAD.b - 24; // embaixo: em cima ficam a legenda e a coerência
       ctx.fillStyle = '#16181de6'; ctx.fillRect(PAD.l + 6, ly, tw, 20); ctx.fillStyle = blink ? '#f25f5c' : '#ff8a87'; ctx.textAlign = 'left'; ctx.fillText(txt, PAD.l + 13, ly + 14);
     }
-    $('emptyTop').hidden = !!(st.meas.length || st.live);
+    $('emptyTop').hidden = !!(m || st.live);
     const sw = $('legend').querySelector('[data-k="meas"] + i'); if (sw) sw.style.setProperty('--c', ink(m ? m.color : COLORS[0]));
     lastTop = { X, Y, series, w, h }; renderNames(m); placeLock();
   }
@@ -369,7 +417,7 @@
       const s = D.smoothCx(cx.re, cx.im, sv, G); let mx = -1e9; G.forEach((f, i) => { if (f >= 20 && f <= 20000) mx = Math.max(mx, db[i]); });
       const v = mode === 'gd' ? D.groupDelay(s, 6, G) : D.unwrapPhase(s, F0, G); return v.map((x, i) => db[i] < mx - 40 || (coh && coh[i] < Math.max(bl, 0)) ? NaN : x);
     };
-    for (const mm of st.meas) { if (!mm.visible || mm === m) continue; const p = phaseOf(mm); if (p) rows.push([mm.name, calc(p, D.cxDb(p.re, p.im), mm.coh), mm.color + 'aa', 1.2, dashOf(mm)]); }
+    for (const mm of st.meas) { if (!shown(mm) || mm === m) continue; const p = phaseOf(mm); if (p) rows.push([mm.name, calc(p, D.cxDb(p.re, p.im), mm.coh), mm.color + 'aa', 1.2, dashOf(mm)]); }
     const p = phaseOf(m);
     if (p) { const db = D.cxDb(p.re, p.im); rows.push([m.name, calc(p, db, m.coh), m.color, 1.8]);
       if (eqOn && st.show.pred) { const f = D.sectionsCx(st.filters.filter(x => x.enabled !== false).map(x => D.biquad(x.type, x.fc, x.gain, x.q, FS)), FS, G);
@@ -408,7 +456,7 @@
     };
     const sm = cx => sv ? D.smoothCx(cx.re, cx.im, sv, G) : cx;
     let drawn = 0;
-    for (const mm of st.meas) { if (!mm.visible || mm === m) continue; const p = phaseOf(mm); if (!p) continue; plot(sm(p), D.cxDb(p.re, p.im), mm.color + 'aa', 1.2, dashOf(mm), null, mm.coh); drawn++; }
+    for (const mm of st.meas) { if (!shown(mm) || mm === m) continue; const p = phaseOf(mm); if (!p) continue; plot(sm(p), D.cxDb(p.re, p.im), mm.color + 'aa', 1.2, dashOf(mm), null, mm.coh); drawn++; }
     const p = phaseOf(m);
     if (p) {
       const s = sm(p); plot(s, D.cxDb(p.re, p.im), m.color, 1.8, null, null, m.coh); drawn++;
@@ -438,7 +486,7 @@
       ctx.fillStyle = '#16181d'; ctx.fillRect(0, 0, w, h);
       ctx.font = '11px ' + FONT; ctx.fillStyle = C.axis;
       // todas as medições visíveis com impulso, no mesmo eixo de tempo absoluto (0 = início da gravação)
-      const list = st.meas.filter(x => x.ir && (x.visible || x === m));
+      const list = st.meas.filter(x => x.ir && (shown(x) || x === m));
       if (!list.length) { ctx.textAlign = 'center'; ctx.fillText('Resposta ao impulso aparece aqui após medir com sweep (fica só na sessão atual).', w / 2, h / 2); return; }
       const ref = m && m.ir ? m : list[0], dl = list.map(x => x.delayMs);
       const zoom = st.irZoom !== false;
@@ -530,7 +578,7 @@
     if (st.lower === 'coh') {
       const { X, Y } = freqAxes(ctx, w, h, 0, 1, 0.25, v => v.toFixed(2).replace('.', ','), '');
       const co = st.live && st.live.coh ? st.live.coh : m && m.coh;
-      let others = 0; for (const x of st.meas) if (x.visible && x.coh && x.coh !== co) { curve(ctx, X, Y, x.coh, x.color + 'bb', 1.2, dashOf(x)); others++; }
+      let others = 0; for (const x of st.meas) if (shown(x) && x.coh && x.coh !== co) { curve(ctx, X, Y, x.coh, x.color + 'bb', 1.2, dashOf(x)); others++; }
       { const y = Y(cohThr()); ctx.strokeStyle = '#f5a524'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(w - PAD.r, y); ctx.stroke(); ctx.setLineDash([]); }
       if (co) { curve(ctx, X, Y, co, st.live || !others ? C.coh : m.color, 1.8); lowRead = i => `coerência ${co[i].toFixed(2).replace('.', ',')}`; }
       else if (!others) { ctx.fillStyle = C.axis; ctx.textAlign = 'center'; ctx.fillText('Coerência (0–1): aparece no tempo real, nas curvas capturadas dele e nas importadas do Smaart.', w / 2, h / 2); }
@@ -559,7 +607,7 @@
     if (ref) {
       const sm = x => D.smooth(measDb(x), sv, G).map(v => v + manOff(x)), base = sm(ref), [a, b] = val('tType') === 'sub' ? [gi(30), gi(120)] : [gi(200), gi(8000)];
       const add = (name, db, coh, color, lw, dash) => { let off = 0; if (val('cmpNorm')) { for (let i = a; i <= b; i++) off += db[i] - base[i]; off /= b - a + 1; } rows.push([name, blank(db.map((v, i) => v - base[i] - off), coh), color, lw, off, dash]); };
-      for (const x of st.meas) if (x !== ref && (x.visible || x === m)) add(x.name, sm(x), x.coh, x.color, x === m ? 2 : 1.2, dashOf(x));
+      for (const x of st.meas) if (x !== ref && (shown(x) || x === m)) add(x.name, sm(x), x.coh, x.color, x === m ? 2 : 1.2, dashOf(x));
       if (st.live && st.live.tf) add('tempo real', st.live.tf, st.live.coh, '#ffffff', 2);
     }
     const { X, Y } = freqAxes(ctx, w, h, -18, 18, 6, v => (v > 0 ? '+' : '') + menos(v));
@@ -670,10 +718,10 @@
     L.innerHTML = '';
     for (const m of st.meas) {
       const d = document.createElement('div'), bad = cohOf(m), on = m.id === st.active; d.className = 'item' + (on ? ' active' : ''); d.dataset.mid = m.id; if (bad) d.title = `Coerência baixa: ${cohBands(bad)}. ${COH_CAUSE[bad.cause]}`;
-      d.innerHTML = `<input type="checkbox" data-a="ver" ${m.visible ? 'checked' : ''}><input type="color" class="sw" data-a="cor" value="${m.color}"><button type="button" class="nm" data-a="ativa" aria-pressed="${on}">${bad ? '<svg class="gl gl-warn" role="img" aria-label="Coerência baixa:"><use href="#i-alert"/></svg>' : ''}<span></span></button><button type="button" class="det${m.note ? ' has' : ''}" data-a="det" aria-expanded="${st.det === m.id}">${ic('info')}</button><button type="button" data-a="ren">✎</button><button type="button" data-a="del">✕</button>`;
+      d.innerHTML = `<input type="checkbox" data-a="ver" ${shown(m) ? 'checked' : ''} ${foraDaSala(m) ? 'disabled' : ''}><input type="color" class="sw" data-a="cor" value="${m.color}"><button type="button" class="nm" data-a="ativa" aria-pressed="${on}">${bad ? '<svg class="gl gl-warn" role="img" aria-label="Coerência baixa:"><use href="#i-alert"/></svg>' : ''}<span></span></button><button type="button" class="det${m.note ? ' has' : ''}" data-a="det" aria-expanded="${st.det === m.id}">${ic('info')}</button><button type="button" data-a="ren">✎</button><button type="button" data-a="del">✕</button>`;
       const [cb, cor, name, det, ren, del] = d.children, dica = (e, t, curta) => { e.setAttribute('aria-label', t); e.title = curta; };
       name.querySelector('span').textContent = rowName(m); name.title = m.name + (on ? ' (ativa)' : ': clique para tornar ativa') + (m.note ? '\n' + m.note : '');
-      dica(cb, `Mostrar "${m.name}" e incluir na média`, 'mostrar / incluir na média'); dica(cor, `Cor da curva "${m.name}"`, 'cor da curva'); dica(ren, `Renomear "${m.name}"`, 'renomear'); dica(del, `Excluir "${m.name}"`, 'excluir');
+      dica(cb, `Mostrar "${m.name}" e incluir na média`, 'mostrar / incluir na média'); if (foraDaSala(m)) dica(cb, `"${m.name}" é uma via: não entra no gráfico nem na média da sala`, 'Via: só aparece no modo Vias. Para ver aqui, clique no nome'); dica(cor, `Cor da curva "${m.name}"`, 'cor da curva'); dica(ren, `Renomear "${m.name}"`, 'renomear'); dica(del, `Excluir "${m.name}"`, 'excluir');
       dica(det, `${m.note ? 'Tem observações. ' : ''}Observações e ajuste em dB de "${m.name}"`, `${m.note ? 'Tem observações. ' : ''}Observações e ajuste em dB`);
       det.onclick = () => { st.det = st.det === m.id ? null : m.id; renderList(); if (st.det) { const t = L.querySelector('.mdet textarea'); if (t) t.focus(); } };
       cb.onchange = () => { m.visible = cb.checked; save(); drawTop(); drawBottom(); };
@@ -688,12 +736,12 @@
   const rowName = m => m.name + (manOff(m) ? ` (${dB(manOff(m))})` : '');
   const focusMeas = (id, a) => { const e = $('mList').querySelector(`[data-mid="${id}"] [data-a="${a}"]`); if (e) e.focus(); return !!e; };
   function removeMeas(m) {
-    const i = st.meas.indexOf(m), ativa = st.active === m.id, sel = ['cmpRef', 'fcOff', 'fcOn', 'smA', 'smB'].filter(id => $(id).value === String(m.id));
-    st.meas = st.meas.filter(x => x !== m); if (ativa) st.active = st.meas[0]?.id ?? null; if (st.det === m.id) st.det = null;
+    const i = st.meas.indexOf(m), modo = modeKey(), ativa = st.active === m.id, sel = ['cmpRef', 'fcOff', 'fcOn', 'smA', 'smB'].filter(id => $(id).value === String(m.id));
+    st.meas = st.meas.filter(x => x !== m); if (ativa) st.active = pickActive(modo); if (st.det === m.id) st.det = null;
     renderList(); redraw(); save();
     const viz = st.meas[Math.min(i, st.meas.length - 1)]; if (viz) focusMeas(viz.id, 'del'); else $('btnImport').focus();
     offerUndo(`"${m.name}" excluída.`, () => {
-      st.meas.splice(Math.min(i, st.meas.length), 0, m); if (ativa) { st.active = m.id; st.y = null; }
+      st.meas.splice(Math.min(i, st.meas.length), 0, m); if (ativa && modeKey() === modo) { st.active = m.id; st.y = null; } else if (ativa) st.activeBy[modo] = m.id;
       renderList(); sel.forEach(id => { $(id).value = String(m.id); }); redraw(); save(); focusMeas(m.id, 'ativa');
     });
   }
@@ -715,7 +763,8 @@
   }
   function addMeasurement(m) {
     m.id = Date.now() + Math.random(); m.date = m.date || new Date().toISOString(); m.color = m.color || COLORS[nextColor++ % COLORS.length]; m.visible = true;
-    st.meas.push(m); st.active = m.id; st.y = null;
+    st.meas.push(m);
+    if (isXo(m) && modeKey() === 'room') st.activeBy.xover = m.id; else { st.active = m.id; st.y = null; } // trocou de modo durante a medição da via
     renderList(); redraw(); save();
   }
 
@@ -1349,6 +1398,8 @@
       const pct = e => { let c = 0; for (let i = a; i <= b; i++) if (Math.abs(sm[i] + (e ? eq[i] : 0) - t[i] - lv) <= tl) c++; return Math.round(c / (b - a + 1) * 100); };
       if (b > a) tolTxt = ` · dentro de ±${vg(tl, 1)} dB: ${pct(false)}%${temEq ? ` → ${pct(true)}%` : ''}${st.range ? '' : ` (${fmtHz(num('fLo'))}–${fmtHz(num('fHi'))} Hz)`}`; }
     $('kTol').textContent = (pr.length > 1 ? ` · na curva média ${vg(r[0], 1)} → ${vg(r[1], 1)} dB` : '') + tolTxt; $('kTol').parentNode.title = $('kTol').parentNode.textContent;
+    // o EQ foi calculado para outra medição: os números acima não dizem se ele é bom
+    const ef = eqMeas(), outra = ef && am0 && ef.id !== am0.id && temEq; $('kFor').hidden = !outra; $('kFor').textContent = outra ? `EQ calculado para “${ef.name}”, não para “${am0.name}”` : '';
     $('kRange').textContent = st.range ? `${fmtHz(st.range[0])}–${fmtHz(st.range[1])} Hz`.replace(/\./g, ',') : 'definida pelo Auto-EQ';
     const am = activeMeas(), qa = quality(am); $('kQ').textContent = qa ? qa.score : '—'; $('kQ').style.color = qa ? scoreColor(qa.score) : ''; $('kQname').textContent = am ? am.name : 'nenhuma medição ativa';
     const n = st.filters.length, nOn = st.filters.filter(f => f.enabled !== false).length; $('kCount').textContent = n ? `${nOn} de ${n} ligados` : 'nenhum';
@@ -1360,7 +1411,7 @@
   function posRows(m) {
     const ids = m.posIds || [], list = [];
     for (const id of ids) { const x = st.meas.find(v => v.id === id); if (x) list.push({ x, role: 'ajuste' }); }
-    for (const x of st.meas) if (x.visible && x !== m && !ids.includes(x.id) && !x.posIds && x.xoWay === undefined) list.push({ x, role: 'validação' }); // uma via sozinha não é uma posição
+    for (const x of st.meas) if (x.visible && x !== m && !ids.includes(x.id) && !x.posIds && !isVia(x)) list.push({ x, role: 'validação' }); // uma via sozinha não é uma posição
     if (!list.length || !st.range) return [];
     const shape = D.targetShape(targetOpts(), G), eq = D.eqDb(st.filters, +val('eqFs'), G), [a, b] = idxRange(st.range[0], st.range[1]), sv = smoothArg(val('smEq'));
     return D.positionReport(list.map(({ x, role }) => ({ name: x.name, role, db: D.smooth(measDb(x), sv, G) })), eq, shape, a, b, G);
@@ -1516,7 +1567,7 @@
   $('smPaste').onclick = async () => { try { pasteSmaart(await navigator.clipboard.readText()); } catch (e) { toast('O navegador não liberou a área de transferência. Clique fora dos campos e tecle Ctrl + V.'); } };
   document.addEventListener('paste', e => { if (st.mode === 'xover' || e.target.closest && e.target.closest('input, textarea, [contenteditable]')) return; const t = e.clipboardData && e.clipboardData.getData('text/plain'); if (t && D.parseSmaart(t)) { e.preventDefault(); pasteSmaart(t); } });
   $('smSq').addEventListener('change', () => { const q = val('smSq'); for (const m of st.meas) if (m.app === 'smaart' && m.coh && m.sq !== q) { m.coh = Float64Array.from(m.coh, c => q ? Math.sqrt(c) : c * c); m.sq = q; } qCache.clear(); renderList(); redraw(); save(); if ($('smOut').innerHTML) runSmaart(false); });
-  const showOnly = fn => { st.meas.forEach(m => m.visible = fn(m)); renderList(); redraw(); save(); };
+  const showOnly = fn => { st.meas.forEach(m => { if (!foraDaSala(m)) m.visible = fn(m); }); renderList(); redraw(); save(); };
   $('ovAll').onclick = () => showOnly(() => true); $('ovNone').onclick = () => showOnly(m => m.id === st.active);
   // microfone: só orientação de ligação e calibração (o app não inventa curva de calibração para nenhum modelo)
   const MICS = { ecm999: 'Superlux ECM999', rtam: 'dbx RTA-M', ecm8000: 'Behringer ECM8000', emm6: 'Dayton Audio EMM-6', umik1: 'miniDSP UMIK-1', other: '' };
@@ -1578,7 +1629,7 @@
       setStatus(`Simulando medição ${i + 1}/3 (sweep na sala virtual)…`); await sleep(30);
       const m = simulatePosition(P[i], 1234 + i * 77); m.source = 'mic'; m.dspState = 'flat'; addMeasurement(m); made.push(m);
     }
-    st.meas.forEach(m => m.visible = made.includes(m));
+    st.meas.forEach(m => { if (!foraDaSala(m)) m.visible = made.includes(m); });
     $('btnAvg').click();
     $('btnDemo').disabled = false;
     setStatus('Demonstração pronta: 3 posições e a média');
@@ -1635,7 +1686,7 @@
     toast(`${list.length === 1 ? 'Arquivo exportado' : list.length + ' arquivos exportados'}. No Smaart: File > Import > ASCII.${vias ? ' As vias têm a mesma referência de tempo.' : ''}${semFase ? ` ${semFase} sem fase: só magnitude.` : ''}${semCoh ? ` ${semCoh} sem coerência medida: a coluna sai como 1.` : ''}`);
   }
   $('smExp').onclick = () => { const m = activeMeas(); exportSmaartFiles(m ? [m] : []); };
-  $('smExpAll').onclick = () => exportSmaartFiles(st.meas.filter(m => m.visible));
+  $('smExpAll').onclick = () => exportSmaartFiles(st.meas.filter(shown));
   const needF = () => { if (!st.filters.length) { toast('Calcule ou adicione filtros primeiro.'); return false; } return true; };
   const modeNote = () => ({ flat: 'SUBSTITUIÇÃO COMPLETA: a medição foi feita com o EQ de sala do processador PLANO. Programe estes filtros no lugar de qualquer EQ de sala anterior.',
     app: 'INCREMENTAL: a medição foi feita com o EQ anterior deste app JÁ PROGRAMADO. Estes filtros SE SOMAM aos que já estão no processador: não apague os anteriores. Se faltarem bandas, zere o EQ, meça de novo marcando "Plano" e calcule o conjunto completo.' }[st.eqBasis]
@@ -1738,7 +1789,7 @@
     const act = { g: () => { setSig('live'); $('btnPink').click(); }, ' ': () => st.live && cap.click(), v: resetLive, l: () => st.audio && delayFinder(), d: () => { flip('dlyTrack'); toast('Seguir o atraso: ' + (val('dlyTrack') ? 'ligado' : 'desligado')); }, ',': () => nudge(-1), '.': () => nudge(1), '+': () => stepLevel(1), '=': () => stepLevel(1), '-': () => stepLevel(-1),
       c: () => { st.show.coh = !st.show.coh; buildLegend(); drawTop(); }, x: () => { st.show.target = !st.show.target; buildLegend(); drawTop(); }, p: () => { flip('rtaPeak'); toast('Reter picos: ' + (val('rtaPeak') ? 'ligado' : 'desligado')); },
       q: () => { if (st.active === null) return; fillFcSelects(); $('cmpRef').value = String(st.active); st.lower = 'cmp'; syncTabs(); drawBottom(); },
-      z: () => { const v = st.meas.filter(m => m.visible || m.id === st.active); if (v.length < 2) return; st.active = v[(v.findIndex(m => m.id === st.active) + 1) % v.length].id; renderList(); redraw(); save(); }, '?': () => showHelp($('helpPop').hidden) }[k]
+      z: () => { const v = st.meas.filter(m => shown(m) || m.id === st.active); if (v.length < 2) return; st.active = v[(v.findIndex(m => m.id === st.active) + 1) % v.length].id; renderList(); redraw(); save(); }, '?': () => showHelp($('helpPop').hidden) }[k]
       || (/^[1-9]$/.test(k) && tabs[k - 1] ? () => { st.lower = tabs[k - 1].dataset.v; syncTabs(); drawBottom(); } : null);
     if (act) { e.preventDefault(); act(); }
   });
@@ -1756,7 +1807,7 @@
     st.busy = false; $('btnMeasure').disabled = false;
   };
   $('btnAvg').onclick = () => {
-    const sel = st.meas.filter(m => m.visible); if (sel.length < 2) { toast('Marque pelo menos 2 medições para tirar a média.'); return; }
+    const sel = st.meas.filter(m => shown(m) && !isVia(m)); if (sel.length < 2) { toast('Marque pelo menos 2 medições para tirar a média. As vias não entram.'); return; }
     const tipo = val('avgType') || 'pow', dbs = sel.map(m => measDb(m));
     // confiança por frequência: a coerência medida ou, nos sweeps, a equivalente calculada do sinal/ruído: S / (S + N)
     const conf = sel.map(m => m.coh ? m.coh : m.q && m.q.snr ? Float64Array.from(m.q.snr, s => { const r = Math.pow(10, s / 10); return r / (1 + r); }) : null);
@@ -1832,9 +1883,15 @@
 
   // ---------------- API para o módulo de crossover (xover.js) ----------------
   window.AEQ = { ink, isLight, ic, FONT, chartTitle, menos, curProc: () => curProc(), ask, firPanel, st, D, G, $, val, num, toast, setStatus, sleep, download, fmtHz, COLORS, C, PAD, setupCanvas, freqAxes, curve,
-    targetOpts, computeTarget, quality, checkLevels, renderLevels, measDb, addMeasurement, recordSweeps, processSweep, redraw, renderList, save, simulate: { applyBq, fftConv },
+    targetOpts, computeTarget, quality, checkLevels, renderLevels, measDb, addMeasurement, recordSweeps, processSweep, redraw, renderList, save, draftOk, simulate: { applyBq, fftConv },
     get audio() { return st.audio; }, activeMeas };
   function setMode(mode) {
+    const de = modeKey();
+    if (mode !== de) {
+      st.activeBy[de] = st.active; const a = pickActive(mode, st.activeBy[mode]);
+      if (a !== st.active) { st.active = a; st.y = null; }
+      st.mode = mode; renderList(); save();
+    }
     st.mode = mode;
     document.body.classList.toggle('xo', mode === 'xover');
     document.querySelectorAll('#modeTabs button').forEach(b => b.classList.toggle('on', b.dataset.m === mode));
@@ -1860,7 +1917,7 @@
     ],
   };
   const ui = (() => { try { return JSON.parse(localStorage.getItem('aeqm.ui')) || {}; } catch { return {}; } })();
-  ui.open ||= {};
+  delete ui.open; // até a 1.37 guardava todos os passos como abertos
   // Básico: só o necessário para medir e corrigir. Avançado: tudo. Os valores escondidos continuam valendo, por isso a contagem dos alterados.
   const ADV = ['srSel', 'reps', 'winL', 'fftPow', 'magAvg', 'cohAlertOn', 'cohBlank', 'refGate', 'dlyTrack', 'ovNames', 'ovLevel', 'avgType', 'tFit', 'tFitAll', 'tTol', 'lfCut', 'hfCut', 'lfRiseS', 'hfFall', 'btnHouse',
     'overallBoost', 'maxCut', 'flat', 'smEq', 'eqFs', 'narrow', 'varyQ', 'allowLS', 'allowHS', 'cross', 'useW', 'noNull', 'btnOpt', 'exCam', 'exBq', 'exResp', 'exPred', 'sec-smaart', 'sec-crit', 'sec-check'];
@@ -1878,15 +1935,18 @@
   $('advTabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; ui.adv = b.dataset.adv === '1'; saveUi(); syncAdv(); };
   const saveUi = () => { try { localStorage.setItem('aeqm.ui', JSON.stringify(ui)); } catch {} };
   let exportedAt = 0;
-  function buildSteps(mode) {
+  // Só o primeiro passo pendente começa aberto. O que a pessoa abre ou fecha vale até fechar o app ou trocar de projeto (novo = true).
+  let abertos = {}, antes = {};
+  function buildSteps(mode, novo) {
     const host = $('steps'), hold = $('secHold');
+    if (novo) abertos = {}; else host.querySelectorAll('.step').forEach(d => { abertos[d.dataset.key] = d.open; });
+    const info = STEPS[mode].map(S => S.extra ? 'ok' : stepInfo(mode, S.id).state), vez = info.findIndex(s => s !== 'ok'); antes = {};
     host.querySelectorAll('details[id^="sec-"]').forEach(d => hold.append(d));
     host.innerHTML = '';
     STEPS[mode].forEach((S, k) => {
       const key = mode + ':' + S.id, d = document.createElement('details');
-      d.className = 'step'; d.dataset.step = S.id; d.open = ui.open[key] ?? true;
+      d.className = 'step'; d.dataset.step = S.id; d.dataset.key = key; d.open = abertos[key] ?? k === vez;
       d.innerHTML = `<summary class="stephead"><span class="stepnum${S.extra ? ' extra' : ''}" aria-hidden="true">${S.extra ? '' : k + 1}</span><span class="stepttl"><h2><b>${S.extra ? '' : (k + 1) + ' · '}${S.t}</b></h2><small class="stepsum"></small></span><svg class="ic chev" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="stepbody"></div>`;
-      d.addEventListener('toggle', () => { ui.open[key] = d.open; saveUi(); });
       const body = d.querySelector('.stepbody'); S.secs.forEach(id => body.append($(id)));
       host.append(d);
     });
@@ -1897,7 +1957,7 @@
     const equip = () => ({ state: a ? 'ok' : 'todo', sum: [P ? P.name : 'processador genérico', MICS[val('micSel')] || 'microfone', a ? `áudio ativo, ${String(a.fs / 1000).replace('.', ',')} kHz` : 'áudio desligado'].join(' · ') });
     if (mode === 'room') {
       if (id === 'equip') return equip();
-      if (id === 'medir') return st.meas.length ? { state: 'ok', sum: plural(st.meas.length, 'medição na lista', 'medições na lista') } : { state: 'todo', sum: 'nenhuma medição ainda' };
+      if (id === 'medir') { const n = st.meas.filter(m => !isXo(m)).length; return n ? { state: 'ok', sum: plural(n, 'medição de sala', 'medições de sala') } : { state: 'todo', sum: 'nenhuma medição ainda' }; }
       if (id === 'analisar') { const m = activeMeas(), q = quality(m); return !m ? { state: 'todo', sum: 'escolha uma medição' } : { state: q.score >= 75 ? 'ok' : 'warn', sum: `${m.name} · qualidade ${q.score}/100` }; }
       if (id === 'corrigir') return nF ? { state: 'ok', sum: plural(nF, 'filtro de EQ', 'filtros de EQ') } : { state: 'todo', sum: 'Auto-EQ ainda não calculado' };
       if (id === 'exportar') return exportedAt ? { state: 'ok', sum: 'exportado nesta sessão' } : { state: 'todo', sum: nF ? 'pronto para exportar' : 'calcule o EQ antes' };
@@ -1915,12 +1975,19 @@
   const STATE_TXT = { ok: 'pronto', warn: 'atenção', todo: 'pendente' };
   function updateSteps() {
     syncAdv();
-    $('steps').querySelectorAll('.step').forEach((d, k) => {
+    let concluiu = -1; const passos = [...$('steps').querySelectorAll('.step')], estados = [];
+    passos.forEach((d, k) => {
       const { state, sum } = stepInfo(st.mode === 'xover' ? 'xover' : 'room', d.dataset.step), num = d.querySelector('.stepnum');
+      estados[k] = state; if (antes[d.dataset.key] === 'todo' && state !== 'todo') concluiu = k; antes[d.dataset.key] = state;
       if (!num.classList.contains('extra')) { num.className = 'stepnum' + (state === 'ok' || state === 'warn' ? ' ' + state : ''); num.innerHTML = state === 'ok' ? ic('check') : state === 'warn' ? '!' : String(k + 1); }
       const s = d.querySelector('.stepsum'); s.textContent = sum; s.className = 'stepsum' + (state === 'warn' ? ' warn' : '');
       d.querySelector('summary').setAttribute('aria-label', `${d.querySelector('.stepttl b').textContent}: ${state ? STATE_TXT[state] + '. ' : ''}${sum}`);
     });
+    // passo concluído: abre o próximo que falta (e o do cálculo das vias, que mostra o resultado). Não fecha nenhum, para a tela não pular.
+    if (concluiu >= 0) {
+      if (passos[concluiu].dataset.step === 'calc') passos[concluiu].open = true;
+      const prox = estados.findIndex((s, k) => k > concluiu && (s === 'todo' || s === 'warn')); if (prox >= 0) passos[prox].open = true;
+    }
   }
   function stepsKick() { if (stepsKick.f) stepsKick.f(); } // chamado por save(), que pode rodar antes desta parte existir
   let stepsAgendado = false;
@@ -1955,7 +2022,7 @@
     const settings = {}; SETTINGS.forEach(id => settings[id] = val(id));
     const meas = st.meas.map(m => ({ ...m, ir: m.ir ? Float32Array.from(m.ir) : undefined }));
     return { format: PROJ_FORMAT, version: 1, name: st.projectName || '', savedAt: new Date().toISOString(), mode: st.mode, settings,
-      data: { meas, active: st.active, cal: st.cal, corr: st.corr, house: st.house, filters: st.filters, range: st.range, eqBasis: st.eqBasis, eqFor: st.eqFor, nextColor },
+      data: { meas, active: st.active, activeBy: allActive(), cal: st.cal, corr: st.corr, house: st.house, filters: st.filters, range: st.range, eqBasis: st.eqBasis, eqFor: st.eqFor, nextColor },
       xover: window.XO ? window.XO.getState() : null };
   }
   function applyProject(p) {
@@ -1964,13 +2031,14 @@
     for (const [k, v] of Object.entries(p.settings || {})) { const e = $(k); if (!e) continue; if (e.type === 'checkbox') e.checked = v; else e.value = v; }
     const d = p.data || {};
     st.meas = (d.meas || []).map(m => ({ ...m, db: Float64Array.from(m.db), ir: m.ir ? Float64Array.from(m.ir) : undefined }));
-    st.active = d.active; st.cal = d.cal || null; st.corr = d.corr || null; st.house = d.house || null; st.filters = d.filters || []; st.range = d.range || null;
+    st.active = null; st.mode = p.mode === 'xover' ? 'xover' : 'room'; st.cal = d.cal || null; st.corr = d.corr || null; st.house = d.house || null; st.filters = d.filters || []; st.range = d.range || null;
     st.eqBasis = d.eqBasis; st.eqFor = d.eqFor; nextColor = d.nextColor || 0; calGrid = null; qCache.clear(); st.y = null;
     st.projectName = p.name || ''; showProjectName();
     setSig(val('sig') === 'live' ? 'live' : 'sweep'); applyProc(); levelUi(); rgUi();
     syncTabs(); syncLiveUi(); irCache.clear(); splRefUi(); drawSpl(); st.det = null; st.fitOld = null; $('btnFitUndo').hidden = true; $('fitInfo').textContent = '';
     if (window.XO) window.XO.restore(p.xover);
-    renderList(); renderTable(); calInfoTxt(); houseInfoTxt(); micInfoTxt(); save(); setMode(p.mode === 'xover' ? 'xover' : 'room');
+    st.activeBy = readActive(d); st.active = pickActive(st.mode, st.activeBy[st.mode]); // depois do XO: ele diz qual é a soma das vias
+    renderList(); renderTable(); calInfoTxt(); houseInfoTxt(); micInfoTxt(); save(); setMode(st.mode); buildSteps(st.mode, true); markSaved();
   }
   function showProjectName() { $('projName').textContent = st.projectName ? '· ' + st.projectName : ''; document.title = (st.projectName ? st.projectName + ' — ' : '') + 'TargetTune'; }
   async function saveProject() { // devolve true só se salvou (cancelar a janela não salva)
@@ -1985,10 +2053,10 @@
     if (!handle) { const n = prompt('Nome do projeto (arquivo para abrir depois):', def); if (n === null) return; name = safeName(n); }
     st.projectName = name; showProjectName();
     setStatus('Salvando projeto…'); await sleep(20);
-    const text = JSON.stringify(projectData(), packer);
+    const sig = workSig(), text = JSON.stringify(projectData(), packer);
     if (handle) { const w = await handle.createWritable(); await w.write(text); await w.close(); }
     else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name + '.aeqm.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
-    save(); setStatus(`Projeto "${name}" salvo · ${st.meas.length} medição(ões) · ${(text.length / 1048576).toFixed(1)} MB`); toast(`Projeto "${name}" salvo.`); return true;
+    save(); markSaved(sig); setStatus(`Projeto "${name}" salvo · ${st.meas.length} medição(ões) · ${(text.length / 1048576).toFixed(1)} MB`); toast(`Projeto "${name}" salvo.`); return true;
   }
   $('btnSave').onclick = () => saveProject().catch(e => { toast('Não salvou: ' + e.message, { err: true }); console.error(e); });
   $('btnOpen').onclick = () => $('projIn').click();
@@ -2007,10 +2075,10 @@
       if (r === 'salvar' && !await saveProject().catch(e => { toast('Não salvou: ' + e.message, { err: true }); })) return; // não salvou: não apaga
     }
     stopGen(); if (st.live) stopLive?.(); closeToast();
-    st.meas = []; st.active = null; st.filters = []; st.range = null; st.eqBasis = undefined; st.eqFor = undefined; st.y = null; nextColor = 0; qCache.clear();
+    st.meas = []; st.active = null; st.activeBy = {}; st.filters = []; st.range = null; st.eqBasis = undefined; st.eqFor = undefined; st.y = null; nextColor = 0; qCache.clear();
     st.projectName = ''; showProjectName(); $('mName').value = 'Posição 1';
     if (window.XO) window.XO.reset();
-    renderList(); renderTable(); save(); redraw(); setStatus('Projeto novo: nenhuma medição.');
+    renderList(); renderTable(); save(); redraw(); buildSteps(modeKey(), true); setStatus('Projeto novo: nenhuma medição.');
   };
 
   // lista de processadores, agrupada por marca, a partir dos perfis do dsp.js
@@ -2103,5 +2171,5 @@
   fillChannels(2, 2); $('srSel').value = AP.srSel;
   if (navigator.mediaDevices) listDevices().catch(() => {});
   else { $('btnAudio').disabled = $('btnDetect').disabled = true; setStatus('Este navegador não dá acesso ao microfone aqui — abra via http://localhost'); }
-  requestAnimationFrame(redraw);
+  requestAnimationFrame(redraw); draft.h = setTimeout(syncDirty, 250);
 })();

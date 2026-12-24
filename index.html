@@ -68,7 +68,10 @@
   @media (max-width:1180px) { .filebtns .lbl { display:none; } .viewbar .vlabel:first-child, .viewbar .vsep { display:none; } }
   @media (max-width:900px) { header .projname { display:none; } .modeseg { min-width:0; } #modeTabs.modeseg button { padding:6px 10px; } header { gap:8px; } }
   header .projname { color:var(--mut); font-size:12px; max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding-left:8px; border-left:1px solid var(--line); }
-  header .projname:empty { display:none; }
+  header .projname:empty, .savestate:empty { display:none; }
+  .savestate { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; color:var(--mut); } .savestate.fail { color:var(--warn); font-weight:600; }
+  #btnSave.dirty::after { content:""; flex:none; width:7px; height:7px; border-radius:50%; background:var(--warn); } #btnSave.fail::after { background:var(--bad); }
+  @media (max-width:1180px) { .savestate:not(.fail) { display:none; } }
   header h1 { white-space:nowrap; font-size:15px; margin:0; font-weight:650; letter-spacing:.2px; }
   header .status { text-align:right; font-size:12px; color:var(--mut); font-variant-numeric: tabular-nums; line-height:1.25; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; min-width:0; }
   .tabs { display:flex; gap:4px; }
@@ -142,6 +145,7 @@
   .kpi-t .val.semvalor small { display:none; } .kpi-t .val.semvalor { color:var(--mut); }
   .kpi-t .val.txt { font-size:14px; line-height:1.9; }
   .kpi-t .sub { font-size:12px; color:var(--mut); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .kfor { font-size:12px; line-height:1.35; color:var(--warn); }
   .kpi-t .arrow { color:var(--mut); font-weight:400; }
   .delta { font-size:13px; font-weight:650; margin-left:4px; } .delta.good { color:var(--ok); } .delta.bad { color:var(--bad); }
   .eqbar .kpi { color:var(--mut); }
@@ -296,7 +300,7 @@
 </svg>
 <a class="skip" href="#passos">Pular para os ajustes</a>
 <header>
-  <div class="brand"><svg class="logo" aria-hidden="true"><use href="#i-logo"/></svg><h1>TargetTune</h1><span id="projName" class="projname"></span>
+  <div class="brand"><svg class="logo" aria-hidden="true"><use href="#i-logo"/></svg><h1>TargetTune</h1><span id="projName" class="projname"></span><span id="saveState" class="savestate"></span>
     <button id="btnVu" class="vubtn" type="button" aria-expanded="false" aria-controls="vuPop" aria-label="Níveis do microfone e da referência" title="Níveis do microfone (M) e da referência (R). Clique para abrir o painel">
       <span class="vurow"><span>M</span><span class="leds" data-vu="mic"></span></span><span class="vurow"><span>R</span><span class="leds" data-vu="ref"></span></span>
     </button>
@@ -336,7 +340,7 @@
       <button type="button" data-z="in" aria-label="Aproximar" title="Aproximar (Shift + roda do mouse)">+</button><button type="button" data-z="out" aria-label="Afastar" title="Afastar (Shift + roda do mouse)">−</button><button type="button" data-z="up" aria-label="Ver níveis mais altos" title="Ver níveis mais altos (roda do mouse)">↑</button><button type="button" data-z="down" aria-label="Ver níveis mais baixos" title="Ver níveis mais baixos (roda do mouse)">↓</button><button type="button" data-z="reset" title="Volta à escala automática (duplo clique no gráfico)">Auto</button>
     </div>
     <div class="empty room-only" id="emptyTop" hidden><div class="emptybox">
-      <b>Nenhuma medição ainda</b>
+      <b>Nenhuma medição de sala ainda</b>
       <span>Ative o áudio e meça a primeira posição, ou veja o app funcionando com uma sala simulada.</span>
       <div class="row"><button class="pri" id="emMeasure">Medir agora</button><button id="emDemo">Ver demonstração</button></div></div>
     </div>
@@ -387,7 +391,7 @@
     </div>
   </details>
 
-  <details open id="sec-gen">
+  <details id="sec-gen">
     <summary><h3>Gerador de sinal</h3></summary>
     <div>
       <label class="f" for="rgSom">Som</label>
@@ -655,7 +659,7 @@
   <div class="kpis" role="group" aria-label="Resultados">
     <div class="kpi-t main"><span class="lab" id="kLab">Desvio do alvo (RMS)</span>
       <span class="val"><span id="kBefore">—</span><span class="arrow" id="kArrow" hidden> → </span><span id="kAfter"></span> <small>dB</small> <span class="delta" id="kDelta"></span></span>
-      <span class="sub">faixa <span id="kRange">—</span><span id="kTol"></span></span></div>
+      <span class="kfor" id="kFor" hidden></span><span class="sub">faixa <span id="kRange">—</span><span id="kTol"></span></span></div>
     <div class="kpi-t"><span class="lab">Headroom (preamp)</span><span class="val"><span id="kPre">—</span> <small>dB</small></span><span class="sub">baixe a entrada nisso</span></div>
     <div class="kpi-t" title="Índice heurístico 0–100, não é probabilidade. Veja a aba Qualidade."><span class="lab">Índice de qualidade</span><span class="val"><span id="kQ">—</span> <small>/100</small></span><span class="sub" id="kQname">medição ativa</span></div>
     <div class="kpi-t"><span class="lab">Exportação</span><span class="val txt" id="kMode">—</span><span class="sub">como o EQ entra no processador</span></div>
@@ -693,9 +697,9 @@
 </div>
 <input type="file" id="fileIn"accept=".txt,.csv,.frd,.cal" hidden>
 <dialog class="ask" id="ask" aria-labelledby="askTitle" aria-describedby="askText"><h2 id="askTitle"></h2><p id="askText"></p><div class="row" id="askBtns"></div></dialog>
-<div class="toast" id="toast"><span id="toastMsg" role="status"></span><button id="toastUndo" type="button" hidden>Desfazer</button><button id="toastX" type="button" aria-label="Fechar aviso">✕</button></div>
-<script src="dsp.js?v=1.37.0"></script>
-<script src="app.js?v=1.37.0"></script>
-<script src="xover.js?v=1.37.0"></script>
+<div class="toast" id="toast"><span id="toastMsg" role="status"></span><button id="toastUndo" type="button" hidden>Desfazer</button><button id="toastAct" type="button" hidden></button><button id="toastX" type="button" aria-label="Fechar aviso">✕</button></div>
+<script src="dsp.js?v=1.38.0"></script>
+<script src="app.js?v=1.38.0"></script>
+<script src="xover.js?v=1.38.0"></script>
 </body>
 </html>
