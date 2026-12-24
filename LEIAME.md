@@ -40,7 +40,21 @@ Dois gráficos, um embaixo do outro, no mesmo eixo de frequência:
 - **Embaixo: fase** (aba **Fase**, a padrão). Mostra a fase da medição ativa (mais forte) e das outras visíveis (mais fracas), suavizada pela mesma opção de suavização da tela. A referência de tempo é a chegada do impulso, para que a distância até o microfone não vire uma "espiral" de fase. Some onde a magnitude fica 40 dB abaixo do máximo, porque ali não há sinal para medir fase. Com filtros de EQ, a linha tracejada é a fase prevista, isto é, a medida mais a fase dos próprios filtros.
   - Com o ruído rosa ligado, a fase aparece em **tempo real** (H = Sxy/Sxx, a partir do atraso do Delay finder) e fica mais apagada onde a coerência é baixa.
   - Têm fase: medições por sweep, capturas do ruído rosa feitas a partir desta versão e arquivos importados com coluna de fase. Arquivos só de magnitude e médias de posições não têm fase, e o gráfico diz isso em vez de inventar uma.
-- Abas do gráfico de baixo: Fase, Impulso, RTA, Espectrograma, Coerência, Comparar, Filtros e Qualidade. O botão **Como ler** explica a aba aberta e lista os atalhos.
+- Abas do gráfico de baixo: Fase, Impulso, RTA, Espectrograma, Coerência, Comparar, Filtros e Qualidade. O botão **Como ler**, no topo da janela, explica a aba aberta e lista os atalhos.
+
+## Novidades da versão 1.39.0
+O cálculo dos filtros e do crossover não mudou.
+- **As faixas coloridas do gráfico de cima têm nome:** *Cancelamento: não reforçar*, *Baixa confiança* e *Faixa do Auto-EQ*. Só aparecem as que estão na tela.
+- **Como ler agora também vale no modo Vias**, com a explicação da soma, da fase no corte e do impulso. O botão foi para o topo da janela.
+- **A média ignora médias anteriores.** Antes, uma média marcada contava como mais uma posição e podia dar peso maior às posições já incluídas nela. O app avisa quando deixa uma de fora.
+- **Números na tela sempre com vírgula.** Os arquivos exportados não mudaram: continuam no formato que cada programa lê.
+- Em janelas estreitas, os indicadores ficam numa linha só, e os botões de escala não cobrem mais a frequência de corte.
+- Depois da verificação final das vias, a mensagem de estado não fica mais parada em "Analisando…".
+- **Visual revisto, sem mudar medições nem resultados:**
+  - as mensagens de estado ficam numa barra embaixo da janela, sem corte;
+  - o modo Vias ganhou a barra **Fase / Impulso**, no lugar do botão *Ver impulso*, e botões para começar quando não há medição;
+  - só a ação principal e o modo de trabalho usam o azul cheio;
+  - o número do passo fica sempre visível, com ✓ ou aviso ao lado.
 
 ## Novidades da versão 1.38.0
 Nenhum cálculo mudou.

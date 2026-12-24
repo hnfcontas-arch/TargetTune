@@ -267,7 +267,7 @@
       const band = m0.band || [+w.f1 || 20, KINDS[w.kind].f2], lo = Math.max(band[0] * 2, effLimits(w)[0]), hi = Math.min(band[1] / 2, effLimits(w)[1]);
       const dt = D.timeShift({ ...m0.cx, fs: m0.fs }, { ...m1.cx, fs: m1.fs }, lo, hi, G);
       const ctl = { ids: list.map(x => x.m.id).join(','), dtMs: dt, name: w.name, t: Date.now() }; if (at) (xo.ctl ||= {})[at] = ctl; else xo.control = ctl; res = null; save();
-      A.setStatus(`Sweep de controle: ${dt >= 0 ? '+' : ''}${dt.toFixed(3)} ms ${Math.abs(dt) <= CTL_TOL_MS ? '(estável)' : '(MUDOU)'}`);
+      A.setStatus(`Sweep de controle: ${dt >= 0 ? '+' : ''}${dt.toFixed(3).replace('.', ',')} ms ${Math.abs(dt) <= CTL_TOL_MS ? '(estável)' : '(MUDOU)'}`);
     } catch (e) { A.toast('Erro: ' + e.message, { err: true }); console.error(e); } finally { busy = false; }
     render(); A.redraw();
   }
@@ -345,7 +345,7 @@
         delayRange: xo.delayRange, asym: xo.asym !== false, allowInvert: xo.allowInvert, peqMax: xo.peqMax, maxBoost: xo.maxBoost, eqFs: proc() ? proc().fs : ways[0].fs, fixed: xo.fixed, limits: proc(),
       }, G, async (i, n) => { if (n > 1) { A.setStatus(i < n ? `Calculando ${i + 1} de ${n}…` : 'Comparando os ajustes em todas as posições…'); await A.sleep(20); } });
       if (res.multi) res.multi.ids = full.map(p => p + 1);
-      const P = proc(); if (P) res.ways.forEach(w => { if (w.delayMs > P.delayMax + 1e-6) problems.push(`Via ${w.name}: delay de ${w.delayMs.toFixed(2)} ms passa do limite de ${P.delayMax} ms do ${P.name}. Aproxime fisicamente as caixas e meça de novo.`); });
+      const P = proc(); if (P) res.ways.forEach(w => { if (w.delayMs > P.delayMax + 1e-6) problems.push(`Via ${w.name}: delay de ${w.delayMs.toFixed(2).replace('.', ',')} ms passa do limite de ${P.delayMax} ms do ${P.name}. Aproxime fisicamente as caixas e meça de novo.`); });
       res.ways.forEach((w, k) => { const kind = xo.ways[k].kind; if ((kind === 'tweeter' || kind === 'mid') && w.hp && genericSafe(k)) { w.provisional = true; problems.push(provisionalText(k)); } });
       res.eqFs = proc() ? proc().fs : ways[0].fs; res.cutWarn = D.cutWarnings(res, ways); problems.unshift(...res.cutWarn.map(c => c.text)); // o mais grave primeiro
       const w0 = xo.ways[0], lowMode = (w0.low && w0.low.mode) || 'none';
@@ -356,7 +356,7 @@
         res.reflWarn = [...cnt.values()].filter(r => r.n > sets.length / 2).map(r => sets.length > 1 ? { ...r, text: `${r.text} Aparece em ${r.n} de ${sets.length} posições.` } : r); }
       problems.push(...res.reflWarn.map(r => r.text), ...soft); res.soft = soft;
       res.problems = problems; res.blocking = blocking.length > 0; res.colors = WAY_COLORS;
-      A.setStatus(`Crossover calculado em ${((performance.now() - t0) / 1000).toFixed(1)} s · planura prevista ±${flatAll().toFixed(1).replace('.', ',')} dB${res.multi ? ` (média de ${res.multi.n} posições)` : ''}`);
+      A.setStatus(`Crossover calculado em ${((performance.now() - t0) / 1000).toFixed(1).replace('.', ',')} s · planura prevista ±${flatAll().toFixed(1).replace('.', ',')} dB${res.multi ? ` (média de ${res.multi.n} posições)` : ''}`);
     } catch (e) { A.toast('Erro no cálculo: ' + e.message, { err: true }); console.error(e); }
     $('xoCalcBtn').disabled = false; render(); A.redraw();
   }
@@ -371,7 +371,8 @@
     const rec = await A.recordSweeps({ f1: 15, f2: 22000, out: 'lr', label: 'sistema completo' });
     const m = A.processSweep({ ...rec, name: 'Sistema completo (verificação)' }); m.session = sessionId; m.xoSum = true;
     A.addMeasurement(m); xo.verifyId = m.id; save(); render(); A.redraw();
-    } catch (e) { A.toast('Erro: ' + e.message, { err: true }); console.error(e); } finally { busy = false; }
+    A.setStatus('Sistema completo medido · resultado no passo 3');
+    } catch (e) { A.setStatus('Parado'); A.toast('Erro: ' + e.message, { err: true }); console.error(e); } finally { busy = false; }
   }
   function verifyReport() {
     const m = meas(xo.verifyId); if (!m || !res) return null;
@@ -397,7 +398,7 @@
     const vr = verifyReport();
     if (vr) {
       const ok = vr.ok;
-      h += `<div class="fd ${ok ? 'info' : 'warn'}"><b>${ok ? '✓ Ajuste confirmado pela medição' : '⚠ Medição difere da previsão'}</b><small>Desvio RMS ${vr.rms.toFixed(1)} dB · maior diferença ${vr.worst.toFixed(1)} dB em ${A.fmtHz(vr.wf)} Hz.
+      h += `<div class="fd ${ok ? 'info' : 'warn'}"><b>${ok ? '✓ Ajuste confirmado pela medição' : '⚠ Medição difere da previsão'}</b><small>Desvio RMS ${vr.rms.toFixed(1).replace('.', ',')} dB · maior diferença ${vr.worst.toFixed(1).replace('.', ',')} dB em ${A.fmtHz(vr.wf)} Hz.
         ${ok ? '' : vr.near ? `Perto do corte de ${Math.round(vr.near.fc)} Hz: confira delay e polaridade digitados no DSP, a inclinação do filtro e se o microfone não mudou de lugar. Teste: inverta a polaridade do ${res.ways[vr.near.b].name} — deve surgir um vale profundo em ~${Math.round(vr.near.fc)} Hz; se não surgir, o alinhamento não está aplicado.` : 'Confira ganhos e EQ digitados no DSP; mudanças no ambiente ou na posição do microfone também alteram o resultado.'}</small></div>`;
     }
     h += `<div class="row full"><button id="xoExTxt" ${res ? '' : 'disabled'}>${proc() ? 'Folha ' + proc().name : 'Relatório .txt'}</button><button id="xoExCam" ${res ? '' : 'disabled'} ${proc() ? 'hidden' : ''}>CamillaDSP</button><button id="xoCopy" ${res ? '' : 'disabled'}>Copiar</button></div>`;
@@ -463,7 +464,7 @@
       const winMs = D.fdwLength(p.fc) * 1000;
       for (const k of [p.a, p.b]) {
         const w = ways[k];
-        if (w.imported) { out.push({ k, fc: p.fc, text: `Reflexões não conferidas em ${w.name}, corte de ${Math.round(p.fc)} Hz: arquivo importado, não dá para checar reflexões dentro da janela de ${winMs.toFixed(1)} ms. Confira no analisador de origem.`, unknown: true }); continue; }
+        if (w.imported) { out.push({ k, fc: p.fc, text: `Reflexões não conferidas em ${w.name}, corte de ${Math.round(p.fc)} Hz: arquivo importado, não dá para checar reflexões dentro da janela de ${winMs.toFixed(1).replace('.', ',')} ms. Confira no analisador de origem.`, unknown: true }); continue; }
         const r = (w.refl || []).filter(x => x.db > -10 && x.ms < winMs).sort((x, y) => y.db - x.db)[0];
         if (r) out.push({ k, fc: p.fc, text: `Reflexão forte em ${w.name}, perto do corte de ${Math.round(p.fc)} Hz: uma reflexão de ${r.db.toFixed(0)} dB a ${r.ms.toFixed(1).replace('.', ',')} ms (≈ ${(r.ms * 34.3).toFixed(0)} cm a mais de caminho) cai dentro da janela de ${winMs.toFixed(1).replace('.', ',')} ms usada nessa frequência. Perto do corte, magnitude e fase misturam som direto e sala, e o delay e a polaridade podem sair errados. Afaste o microfone de chão, mesa e parede, ou meça todas as vias mais perto da caixa (mesma posição para todas), e meça de novo.` });
       }
@@ -473,7 +474,7 @@
   // A13: função de custo usada, com os pesos e o valor de cada termo na solução escolhida
   function costHtml() {
     const c = res.cost; if (!c) return '';
-    const f = v => v.toFixed(2), W = c.pesos;
+    const f = v => v.toFixed(2).replace('.', ','), W = Object.fromEntries(Object.entries(c.pesos).map(([k, v]) => [k, String(v).replace('.', ',')]));
     const rows = res.pairs.map(p => { const t = p.cost.termos, q = p.cost.penalidades;
       return `<tr><td style="text-align:left">${res.ways[p.a].name} ↔ ${res.ways[p.b].name}</td><td>${f(t.alvo)}</td><td>${f(t.coer)}</td><td>${f(t.desempate)}</td><td>${f(q.centro + q.buraco + q.inclinacao + q.assimetria)}</td><td><b>${f(p.cost.total)}</b></td></tr>`; }).join('');
     const g = c.global, a = c.assimetria || {};
@@ -482,9 +483,9 @@
       E<sub>alvo</sub> = desvio RMS da soma em relação ao alvo (dB). E<sub>coerência</sub> = perda RMS da soma em relação à soma das magnitudes, ponderada em torno do corte (dB). O desempate está em ms (peso em dB/ms).
       Penalidades: corte longe do centro da região possível (${W.centro}), buraco entre as vias (${W.buraco}), inclinação diferente de LR24, cortes assimétricos (${W.assim} por terço de oitava de afastamento).
       <table style="width:auto;margin:4px 0"><thead><tr><th style="text-align:left">Par</th><th>E alvo</th><th>E coer.</th><th>Δ GD (ms)</th><th>Penal.</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
-      <b>Global</b> (soma de todas as vias, faixa útil inteira): ${W.alvo}·E<sub>alvo</sub> + ${W.coer}·E<sub>coerência</sub> = ${f(g.antes)} antes do refino conjunto dos delays → ${f(g.depois)} depois${g.mudou ? ` (delays ajustados em ${g.deltaMs.map(v => v.toFixed(3)).join(' / ')} ms)` : ' (o refino não mudou os delays)'}. Termos finais, após o arredondamento: E<sub>alvo</sub> ${f(g.termos.alvo)} dB · E<sub>coerência</sub> ${f(g.termos.coer)} dB.<br>
+      <b>Global</b> (soma de todas as vias, faixa útil inteira): ${W.alvo}·E<sub>alvo</sub> + ${W.coer}·E<sub>coerência</sub> = ${f(g.antes)} antes do refino conjunto dos delays → ${f(g.depois)} depois${g.mudou ? ` (delays ajustados em ${g.deltaMs.map(v => v.toFixed(3).replace('.', ',')).join(' / ')} ms)` : ' (o refino não mudou os delays)'}. Termos finais, após o arredondamento: E<sub>alvo</sub> ${f(g.termos.alvo)} dB · E<sub>coerência</sub> ${f(g.termos.coer)} dB.<br>
       ${a.testada ? `Cortes iguais × cortes independentes: custo global ${f(a.simetrico)} × ${f(a.assimetrico)} → ${a.usouAssimetrico ? '<b>usou cortes diferentes</b>' : 'ficou com cortes iguais'} (a troca exige ganho ≥ 0,02).<br>` : ''}
-      Reforço máximo do EQ por via (headroom a reservar): ${c.headroomDb.map((v, k) => `${res.ways[k].name} ${v.toFixed(1)} dB`).join(' · ')} · filtros de EQ no total: ${c.nFiltros}.<br>
+      Reforço máximo do EQ por via (headroom a reservar): ${c.headroomDb.map((v, k) => `${res.ways[k].name} ${v.toFixed(1).replace('.', ',')} dB`).join(' · ')} · filtros de EQ no total: ${c.nFiltros}.<br>
       <b>Não entra no custo</b>: ${res.multi ? 'cobertura fora das posições medidas. Os valores acima são do cálculo inicial; a escolha final e os delays vêm da nota em todas as posições (desvio do alvo + perda nas sobreposições).' : 'variação entre posições (só uma foi medida).'} Os pesos foram calibrados nos casos sintéticos de testes/verificar.js, não em medições reais.
     </small></div></details>`;
   }
@@ -614,18 +615,18 @@
       A.curve(ctx, X, Y, D.smooth(D.cxDb(res.sum.re, res.sum.im), 12, G), '#ffffff', 2.4);
       const vr = verifyReport(); if (vr) A.curve(ctx, X, Y, vr.v, '#4cc38a', 2);
       ctx.font = '11px ' + FONT;
-      res.pairs.forEach(p => { ctx.strokeStyle = '#ffffff55'; ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(X(p.fc), 10); ctx.lineTo(X(p.fc), h - 22); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = '#e6e9ef'; ctx.textAlign = 'center'; ctx.fillText(`${A.fmtHz(p.fc)} Hz`, X(p.fc), h - 40); });
+      res.pairs.forEach(p => { ctx.strokeStyle = '#ffffff55'; ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(X(p.fc), 10); ctx.lineTo(X(p.fc), h - 22); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = '#e6e9ef'; ctx.textAlign = 'center'; ctx.fillText(`${A.fmtHz(p.fc)} Hz`, X(p.fc), h - 62); }); // acima dos botões de escala
     }
     // legenda
     const items = xo.ways.map((wy, k) => [wy.name, WAY_COLORS[k], WAY_DASH[k]]).concat([['Alvo', A.C.target, [6, 4]]], res ? [['Soma prevista', '#fff']] : [], verifyReport() ? [['Soma medida', '#4cc38a']] : []);
     ctx.font = '12px ' + FONT; ctx.textAlign = 'left'; let x = w - 14 - items.reduce((s, [t]) => s + ctx.measureText(t).width + 42, 0);
     items.forEach(([t, c, dash]) => { ctx.strokeStyle = c; ctx.lineWidth = 2.5; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(x, 15.5); ctx.lineTo(x + 28, 15.5); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = '#e6e9ef'; ctx.fillText(t, x + 33, 19); x += ctx.measureText(t).width + 42; });
-    if (!raws.some(Boolean)) { ctx.fillStyle = A.C.axis; ctx.textAlign = 'center'; ctx.fillText('Meça cada via (passo 2) ou use a simulação de demonstração.', w / 2, h / 2); }
+    $('emptyXo').hidden = raws.some(Boolean);
   }
   let lowerView = 'phase';
-  function toggleLower() { lowerView = lowerView === 'phase' ? 'ir' : 'phase'; const b = $('xoLow'); b.dataset.v = lowerView; b.textContent = lowerView === 'ir' ? 'Ver fase' : 'Ver impulso'; drawBottom(); }
+  function toggleLower() { lowerView = lowerView === 'phase' ? 'ir' : 'phase'; const b = $('xoLow'); b.dataset.v = lowerView; b.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === lowerView)); drawBottom(); }
   $('bottom').addEventListener('click', () => { if (A.st.mode === 'xover') toggleLower(); });
-  $('xoLow').onclick = toggleLower;
+  $('xoLow').onclick = e => { const v = e.target.dataset.v; if (e.target.matches('button') && v !== lowerView) toggleLower(); };
   function drawImpulses() {
     const { ctx, w, h } = A.setupCanvas($('bottom')), PAD = A.PAD, ar = arrivals(res ? 0 : cur);
     ctx.fillStyle = '#16181d'; ctx.fillRect(0, 0, w, h); ctx.font = '11px ' + FONT; ctx.fillStyle = A.C.axis; ctx.textAlign = 'left';
@@ -637,7 +638,7 @@
     const X = t => PAD.l + (t - t0) / (t1 - t0) * (w - PAD.l - PAD.r), Y = v => h / 2 + 30 - v * (h / 2 - 60);
     const span = t1 - t0, st = [0.1, 0.2, 0.5, 1, 2, 5].find(v => span / v <= 12) || 10;
     ctx.strokeStyle = A.C.grid; ctx.textAlign = 'center';
-    for (let t = Math.ceil(t0 / st) * st; t <= t1; t += st) { ctx.beginPath(); ctx.moveTo(X(t), 40); ctx.lineTo(X(t), h - 20); ctx.stroke(); ctx.fillText(+t.toFixed(2) + ' ms', X(t), h - 6); }
+    for (let t = Math.ceil(t0 / st) * st; t <= t1; t += st) { ctx.beginPath(); ctx.moveTo(X(t), 40); ctx.lineTo(X(t), h - 20); ctx.stroke(); ctx.fillText(A.menos(+t.toFixed(2)) + ' ms', X(t), h - 6); }
     ctx.save(); ctx.beginPath(); ctx.rect(PAD.l, 0, w - PAD.l - PAD.r, h); ctx.clip();
     list.forEach(x => {
       const ir = x.ir, fs = x.m.fs, L = x.m.irLeft; let pk = 0; for (const v of ir) pk = Math.max(pk, Math.abs(v));

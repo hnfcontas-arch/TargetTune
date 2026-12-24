@@ -280,3 +280,25 @@ Auditoria WCAG 2.1 AA de 23/12/2026. O que passou a valer:
 - **Não salvo:** `workSig()` resume o que vai para o arquivo; `markSaved()` guarda o resumo ao salvar ou abrir. Ajuste que só muda a tela entra em `SO_TELA`. Falha do `localStorage` passa por `draftOk()`: aviso com ação, texto no cabeçalho e pergunta ao sair.
 - **Notificação com ação:** `toast(msg, { act: [texto, função] })`.
 - **Passos:** começa aberto só o primeiro que não está pronto. Ao concluir um, `updateSteps()` abre o próximo e não fecha nenhum. O estado aberto/fechado vale para a sessão, não fica gravado.
+
+## Itens finais da auditoria (v1.39)
+
+- **Números na tela:** vírgula decimal. Use `fmtHz()`, `menos()` ou `.replace('.', ',')`. Exportação e campo `type=number` usam ponto.
+- **Faixas do gráfico:** `bandKey()` mostra o nome das que estão visíveis. Faixa nova precisa de entrada ali.
+- **Ajuda:** `LER` (Sala) e `LER_XO` (Vias), no mesmo painel. O botão fica no cabeçalho para valer nos dois modos.
+- **Indicadores:** sempre 4 colunas; 2 × 2 até 600 px.
+- **Ícone em botão:** margem de 6 px. `:only-child` não serve para achar botão só com ícone, porque ignora texto.
+- **Média:** só posições. Medição com `posIds` é média e não entra em outra.
+
+## Sistema visual (v1.39)
+
+Só apresentação: nenhum cálculo, limite, cor de curva ou texto de interpretação mudou.
+
+- **Tokens:** letra `--font-xs` 11, `-sm` 12, `-md` 13, `-lg` 15, `-kpi` 22 px; raio `--radius-sm` 5 e `--radius-md` 8 px; `--size-control` 30 px; `--shadow-pop` para painéis. Não escreva tamanho de letra ou raio fixo em componente novo. Exceção: o número grande do medidor de SPL (44 px).
+- **Azul cheio:** só no modo de trabalho e no botão principal (`.pri`). As outras escolhas (`.seg`) usam `--color-seg-on` com contorno.
+- **Contorno:** campo usa `--color-border-strong` (3:1). Botão usa `--color-btn-border`, mais discreto, porque o texto já o identifica.
+- **Barra de estado:** `.statusbar`, embaixo, em uma linha. `setStatus()` continua igual. Substitui o estado no cabeçalho.
+- **Barra de vistas:** existe nos dois modos. Nas Vias é `#xoLow`, com a vista atual em `data-v`.
+- **Passo:** número sempre no círculo; o estado aparece em `.stepst` (✓ ou !), além da cor.
+- **Abrir e fechar:** todo `summary` usa a mesma seta em CSS; os passos usam `.chev`.
+- **Lista de medições:** ações sem contorno, para sobrar largura para o nome.
