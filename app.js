@@ -74,8 +74,10 @@
   const SETTINGS = ['procSel', 'micSel', 'dspState', 'outLvl', 'sig', 'sweepLen', 'reps', 'fftPow', 'avgT', 'winL', 'winR', 'smView', 'tType', 'tLevel', 'tAuto',
     'lfCut', 'lfSlope', 'hfCut', 'hfSlope', 'roomCurve', 'lfRise', 'lfRiseS', 'lfRiseE', 'hfFall', 'hfFallS', 'fLo', 'fHi', 'maxF', 'maxBoost',
     'overallBoost', 'maxCut', 'flat', 'smEq', 'eqFs', 'narrow', 'varyQ', 'allowLS', 'allowHS', 'cross',
-    'cSnr', 'cThd', 'cRep', 'cCoh', 'cPos', 'cRefl', 'cRt', 'rL', 'rW', 'rH', 'useW', 'noNull',
+    'cSnr', 'cThd', 'cRep', 'cCoh', 'cPos', 'cRefl', 'cRt', 'cC50', 'rD', 'envSel', 'qDef', 'rL', 'rW', 'rH', 'useW', 'noNull',
     'magAvg', 'cohBlank', 'liveSrc', 'avgType', 'tTol', 'phView', 'irView', 'irBand', 'irSch', 'rtaBand', 'rtaPeak', 'cmpNorm', 'keysOn', 'ovNames', 'ovLevel', 'cohAlertOn', 'smSq', 'smLvl', 'refGate', 'tFit', 'tFitAll', 'splW', 'splT', 'splRef', 'rgSom', 'rgHz', 'rgW', 'rgLvl'];
+  // ajustes que não existiam antes da 1.40: projeto antigo abre com o padrão, não com o que estava na tela
+  const NOVOS = ['cC50', 'rD', 'envSel', 'qDef'], padrao = id => { const e = $(id); e.value = e.tagName === 'SELECT' ? ([...e.options].find(o => o.defaultSelected) || e.options[0]).value : e.defaultValue; };
   const val = id => { const e = $(id); return e.type === 'checkbox' ? e.checked : e.value; };
   const num = id => parseFloat($(id).value) || 0;
   function save() {
@@ -126,6 +128,7 @@
       const s = JSON.parse(localStorage.getItem('aeqm.settings') || '{}');
       for (const [k, v] of Object.entries(s)) { const e = $(k); if (!e) continue; if (e.type === 'checkbox') e.checked = v; else e.value = v; }
       const d = JSON.parse(localStorage.getItem('aeqm.data') || 'null');
+      if (!('envSel' in s) && s.smEq === 'var' && !(d && d.meas && d.meas.length)) $('smEq').value = 'mid'; // sem trabalho em andamento: passa para o padrão novo
       if (d) { st.meas = d.meas.map(m => ({ ...m, db: Float64Array.from(m.db) })); st.active = d.active; st.cal = d.cal; st.corr = d.corr || null; st.house = d.house; st.range = d.range || null; st.filters = d.filters || []; st.eqBasis = d.eqBasis; st.eqFor = d.eqFor; st.projectName = d.projectName || ''; nextColor = d.nextColor || 0; st.activeBy = readActive(d); st.active = pickActive('room', st.activeBy.room); }
     } catch (e) { /* ignora */ }
   }
@@ -169,7 +172,7 @@
   const download = (name, data, type = 'text/plain') => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
   // frequência na tela, com vírgula. Arquivo exportado que outro programa lê usa ponto: não passe por aqui.
   const fmtHz = f => (f >= 1000 ? (f / 1000).toFixed(f >= 10000 ? 1 : 2).replace(/\.?0+$/, '') + 'k' : f.toFixed(f < 100 ? 1 : 0).replace(/\.0$/, '')).replace('.', ',');
-  const smoothArg = v => v === 'var' ? 'var' : +v;
+  const smoothArg = v => v === 'var' || v === 'mid' ? v : +v;
   const activeMeas = () => st.meas.find(m => m.id === st.active) || null;
 
   let calGrid = null;
@@ -191,8 +194,8 @@
   // ---------------- Qualidade ----------------
   function criteria(m) {
     return { fLo: m && m.xoRange ? m.xoRange[0] : num('fLo'), fHi: m && m.xoRange ? m.xoRange[1] : num('fHi'), minSnr: num('cSnr') || 30, maxThd: num('cThd') || 10, maxRep: num('cRep') || 1,
-      cohThr: num('cCoh') || 0.7, cohWide: !(m && m.xoRange) && val('tType') !== 'sub', maxSpatial: num('cPos') || 5, reflDb: num('cRefl') || -10, maxRt: num('cRt') || 0.6,
-      calLoaded: !!st.cal, deviceLabel: (m && m.device) || '', room: { V: num('rL') * num('rW') * num('rH') } };
+      cohThr: num('cCoh') || 0.7, cohWide: !(m && m.xoRange) && val('tType') !== 'sub', maxSpatial: num('cPos') || 5, reflDb: num('cRefl') || -10, maxRt: num('cRt') || 0.6, minC50: num('cC50'),
+      calLoaded: !!st.cal, deviceLabel: (m && m.device) || '', room: { V: num('rL') * num('rW') * num('rH'), wall: num('rD') } };
   }
   const qCache = new Map();
   function quality(m) {
@@ -254,6 +257,33 @@
     return shape.map(v => v + lvl);
   }
 
+  // Ambientes: preenchem os campos do alvo e os limites. rise: [dB, de Hz, até Hz] · fall: [dB/oit, a partir de Hz] · rt: RT60 máx. · c50: mínimo (0 = não avaliar)
+  // Os marcados com ap vêm das curvas da apostila de alinhamento (p. 11 e 12), aproximadas pelos campos do app (erro de até 0,4 dB; Olive, 0,7).
+  const ENVS = {
+    home: { n: 'Casa / home theater', rise: [6, 63, 300], fall: [0.9, 1000], rt: 0.6, c50: 0, ap: 1 },
+    olive: { n: 'Casa, preferência média (Olive)', rise: [6.5, 50, 200], fall: [0.7, 1000], rt: 0.6, c50: 0, ap: 1 },
+    cine: { n: 'Cinema (curva X)', rise: [0, 25, 150], fall: [3, 2000], rt: 0.8, c50: 0, t: 'Plana até 2 kHz e queda de 3 dB por oitava. Aproximação: confira a norma e o manual do processador de cinema.' },
+    pa: { n: 'PA / show', rise: [6, 63, 300], fall: [1.4, 1500], rt: 1.5, c50: 0, ap: 1 },
+    pag: { n: 'PA / show, mais grave', rise: [8, 50, 300], fall: [1.2, 1500], rt: 1.5, c50: 0, ap: 1 },
+    igm: { n: 'Igreja com música', rise: [3, 63, 250], fall: [1, 2000], rt: 1.5, c50: 3, ap: 1 },
+    igf: { n: 'Igreja, só fala', rise: [0, 63, 250], fall: [1, 2000], rt: 1, c50: 3, t: 'Sugestão do app: como a igreja com música, sem reforço de graves.' },
+    ar: { n: 'Campo aberto', rise: [6, 63, 300], fall: [0.3, 2000], rt: 1.5, c50: 0, t: 'Sugestão do app: graves de PA e agudos quase planos. De longe, o ar atenua os agudos; não tente compensar tudo.' },
+  };
+  const envOf = () => ENVS[val('envSel')] || null;
+  $('envSel').innerHTML = '<option value="" selected>Personalizado</option>' + Object.entries(ENVS).map(([k, e]) => `<option value="${k}">${e.n}</option>`).join('');
+  function envInfo() {
+    const e = envOf(), v = x => String(x).replace('.', ',');
+    putText($('envInfo'), !e ? 'Escolha um ambiente para preencher o alvo, ou ajuste os campos.' : `${e.rise[0] ? `Graves +${v(e.rise[0])} dB` : 'Sem reforço de graves'}, agudos −${v(e.fall[0])} dB por oitava a partir de ${v(e.fall[1] / 1000)} kHz. ${e.t || 'Curva da apostila.'} É um ponto de partida: ajuste ouvindo.`);
+  }
+  function applyEnv() {
+    const e = envOf(); if (e) {
+      $('roomCurve').checked = true; [['lfRise', e.rise[0]], ['lfRiseS', e.rise[1]], ['lfRiseE', e.rise[2]], ['hfFall', e.fall[0]], ['hfFallS', e.fall[1]], ['cRt', e.rt], ['cC50', e.c50], ['tTol', 3]].forEach(([id, v]) => $(id).value = v);
+      const m = activeMeas(); if (m && val('tFit')) applyFit(m);
+      const av = [st.house && 'A house curve carregada continua somada ao alvo.', st.filters.some(f => f.auto) && 'O alvo mudou: calcule os filtros de novo.'].filter(Boolean); if (av.length) toast(av.join(' '));
+    }
+    st.y = null; envInfo(); redraw(); save();
+  }
+
   // Alvo calculado pela medição: preenche os campos da curva-alvo (o usuário vê e pode mudar ou desfazer)
   const FIT_IDS = ['tLevel', 'tAuto', 'lfCut', 'lfSlope', 'hfCut', 'hfSlope', 'hfFall'], FIT_WHY = {
     sub: 'a medição só tem graves. Se for um subwoofer, mude o Tipo para Subwoofer.', via: 'a medição não cobre a faixa completa. Isto vale para o sistema inteiro, não para uma via.',
@@ -262,7 +292,7 @@
     const box = $('fitInfo'), say = t => { box.textContent = t; return false; };
     if (!m) return say('Selecione ou faça uma medição primeiro.');
     if (m.xoRange) return say('Nível não calculado: ' + FIT_WHY.via);
-    const all = val('tFitAll'), r = D.fitTarget(measDb(m), { type: val('tType'), levelOnly: !all, room: val('roomCurve'), opts: targetOpts(), weight: quality(m).weight }, G);
+    const all = val('tFitAll'), r = D.fitTarget(measDb(m), { type: val('tType'), levelOnly: !all, keepFall: !!envOf() && val('roomCurve'), room: val('roomCurve'), opts: targetOpts(), weight: quality(m).weight }, G);
     if (!r.ok) return say('Nível não calculado: ' + FIT_WHY[r.why]);
     st.fitOld ||= Object.fromEntries(FIT_IDS.map(id => [id, val(id)]));
     $('tAuto').checked = false; $('tLevel').value = r.level; $('btnFitUndo').hidden = false;
@@ -272,9 +302,9 @@
     if (r.hfFall !== null) $('hfFall').value = r.hfFall;
     const v = (x, d = 1) => menos(+x.toFixed(d)).replace('.', ','), cut = (f, s) => `${fmtHz(f).replace('.', ',')} Hz (${s} dB/oit)`;
     box.textContent = `Calculado por "${m.name}": nível ${v(r.level)} dB`
-      + (r.hfFall !== null ? `, agudos −${v(r.hfFall)} dB/oit` : '') + '. '
+      + (r.hfFall !== null ? `, agudos −${v(r.hfFall)} dB/oit` : '') + '. ' + (envOf() ? 'Graves e agudos seguem o ambiente escolhido. ' : '')
       + (r.lfCut ? `A caixa desce até ${cut(r.lfCut, r.lfSlope)}. ` : '') + (r.hfCut ? `Nos agudos, vai até ${cut(r.hfCut, r.hfSlope)}. ` : '')
-      + (val('roomCurve') && num('lfRise') ? `O reforço de graves (${v(num('lfRise'))} dB) é escolha sua e não mudou. ` : '') + (st.house ? 'Formato da house curve mantido. ' : '')
+      + (!envOf() && val('roomCurve') && num('lfRise') ? `O reforço de graves (${v(num('lfRise'))} dB) é escolha sua e não mudou. ` : '') + (st.house ? 'Formato da house curve mantido. ' : '')
       + (r.clamped.includes('fall') ? 'Os agudos caem mais que o limite de 1,5 dB/oitava: confira a caixa, a mira e o microfone.' : '');
     return true;
   }
@@ -316,6 +346,11 @@
     ctx.stroke(); ctx.restore();
   }
 
+  // Medição feita com os filtros da tabela já programados: a previsão não soma o EQ outra vez
+  const eqSig = fl => JSON.stringify((fl || []).filter(f => f.enabled !== false).map(f => [f.type, f.fc.toFixed(1), f.gain.toFixed(1), f.q.toFixed(2)]));
+  const eqIn = m => !!(m && m.eqOn && st.filters.length && eqSig(m.eqOn) === eqSig(st.filters));
+  const eqPred = m => eqIn(m) ? new Float64Array(G.length) : D.eqDb(st.filters, +val('eqFs'), G);
+  const markEq = (m, fl = st.filters) => { m.eqOn = fl.filter(f => f.enabled !== false).map(f => ({ ...f })); m.dspState = 'app'; };
   let lastTop = null;
   function drawTop() {
     if (st.mode === 'xover' && window.XO) return window.XO.drawTop();
@@ -360,7 +395,7 @@
     if (al) { ctx.fillStyle = '#f5a524'; for (let i = 0; i < G.length - 1; i++) if (al.bad[i]) ctx.fillRect(X(G[i]), h - PAD.b - 4, X(G[i + 1]) - X(G[i]) + 0.5, 4); }
     if (st.show.target) { series.t = target; curve(ctx, X, Y, target, C.target, 1.5, [6, 4]); }
     if (st.show.eq && st.filters.length) { const lvl = num('tLevel'); series.e = eq.map(v => v + lvl); curve(ctx, X, Y, series.e, C.eq, 1.5); }
-    if (st.show.pred && m && st.filters.length) { series.p = mSm.map((v, i) => v + eq[i]); curve(ctx, X, Y, series.p, C.pred, 2, PRED_DASH); }
+    if (st.show.pred && m && st.filters.length && !eqIn(m)) { series.p = mSm.map((v, i) => v + eq[i]); curve(ctx, X, Y, series.p, C.pred, 2, PRED_DASH); }
     if (st.live) {
       const L = st.live;
       if (L.tf) {
@@ -414,7 +449,7 @@
   // atraso de grupo ou fase desdobrada, para as mesmas medições do gráfico de fase
   function drawPhaseAlt(ctx, w, h, m, mode) {
     const sv = smoothArg(val('smView')) || 24, F0 = 1000, rows = [], bl = num('cohBlank');
-    const eqOn = st.filters.some(f => f.enabled !== false), FS = +val('eqFs');
+    const eqOn = !eqIn(m) && st.filters.some(f => f.enabled !== false), FS = +val('eqFs');
     const calc = (cx, db, coh) => { // sem sinal útil (40 dB abaixo do máximo) ou coerência baixa: não desenha
       const s = D.smoothCx(cx.re, cx.im, sv, G); let mx = -1e9; G.forEach((f, i) => { if (f >= 20 && f <= 20000) mx = Math.max(mx, db[i]); });
       const v = mode === 'gd' ? D.groupDelay(s, 6, G) : D.unwrapPhase(s, F0, G); return v.map((x, i) => db[i] < mx - 40 || (coh && coh[i] < Math.max(bl, 0)) ? NaN : x);
@@ -422,7 +457,7 @@
     for (const mm of st.meas) { if (!shown(mm) || mm === m) continue; const p = phaseOf(mm); if (p) rows.push([mm.name, calc(p, D.cxDb(p.re, p.im), mm.coh), mm.color + 'aa', 1.2, dashOf(mm)]); }
     const p = phaseOf(m);
     if (p) { const db = D.cxDb(p.re, p.im); rows.push([m.name, calc(p, db, m.coh), m.color, 1.8]);
-      if (eqOn && st.show.pred) { const f = D.sectionsCx(st.filters.filter(x => x.enabled !== false).map(x => D.biquad(x.type, x.fc, x.gain, x.q, FS)), FS, G);
+      if (eqOn && st.show.pred) { const f = D.sectionsCx(st.filters.filter(x => x.enabled !== false).map(x => D.bq(x, FS)), FS, G);
         rows.push(['prevista', calc({ re: p.re.map((r, i) => r * f.re[i] - p.im[i] * f.im[i]), im: p.re.map((r, i) => r * f.im[i] + p.im[i] * f.re[i]) }, db, m.coh), C.pred, 1.4, PRED_DASH]); } }
     if (st.live && st.live.phRaw) rows.push(['tempo real', calc(st.live.phRaw, st.live.tf, st.live.coh), '#ffffff', 1.8]);
     const main = rows.filter(r => r[3] > 1.5), vals = []; for (const r of main.length ? main : rows) r[1].forEach((v, i) => { if (G[i] >= 30 && G[i] <= 16000 && isFinite(v)) vals.push(v); });
@@ -464,7 +499,7 @@
       const s = sm(p); plot(s, D.cxDb(p.re, p.im), m.color, 1.8, null, null, m.coh); drawn++;
       lowRead = i => `fase ${menos(Math.round(Math.atan2(s.im[i], s.re[i]) * 180 / Math.PI))}°`;
       if (eqOn && st.show.pred) { // fase prevista com o EQ: soma a fase dos filtros (biquads) à fase medida
-        const F = D.sectionsCx(st.filters.filter(f => f.enabled !== false).map(f => D.biquad(f.type, f.fc, f.gain, f.q, +val('eqFs'))), +val('eqFs'), G);
+        const F = D.sectionsCx(st.filters.filter(f => f.enabled !== false).map(f => D.bq(f, +val('eqFs'))), +val('eqFs'), G);
         const pr = { re: s.re.map((r, i) => r * F.re[i] - s.im[i] * F.im[i]), im: s.re.map((r, i) => r * F.im[i] + s.im[i] * F.re[i]) };
         plot(pr, D.cxDb(p.re, p.im), C.pred, 1.4, PRED_DASH);
       }
@@ -700,12 +735,12 @@
   }, { passive: false });
   const resetY = () => { st[yKey()] = null; drawTop(); };
   $('top').addEventListener('dblclick', resetY);
-  $('zoomCtl').onclick = e => { const b = e.target.closest('button'); if (b) ({ in: () => zoomY(0.8), out: () => zoomY(1.25), up: () => zoomY(1, 0.1), down: () => zoomY(1, -0.1), reset: resetY })[b.dataset.z](); };
+  $('zoomCtl').onclick = e => { const b = e.target.closest('button[data-z]'); if (b) ({ in: () => zoomY(0.8), out: () => zoomY(1.25), up: () => zoomY(1, 0.1), down: () => zoomY(1, -0.1), reset: resetY })[b.dataset.z](); };
 
   // ---------------- Lista de medições ----------------
   function fillFcSelects() {
     smFill();
-    for (const id of ['fcOff', 'fcOn', 'cmpRef']) { const el = $(id); if (!el) continue; const cur = el.value;
+    for (const id of ['fcOff', 'fcOn', 'cmpRef', 'vA', 'vB']) { const el = $(id); if (!el) continue; const cur = el.value;
       el.innerHTML = '<option value="">—</option>' + st.meas.map(m => `<option value="${m.id}">${m.name}</option>`).join(''); el.value = st.meas.some(m => String(m.id) === cur) ? cur : ''; }
   }
   function runFilterCheck() {
@@ -719,8 +754,43 @@
       ${good ? '' : 'Confira se os valores digitados são os da tabela, se o EQ certo foi ligado e se nada mais mudou entre as duas medições (ganho, crossover, limitador). Se bater fora disso, o processador implementa o filtro de outro jeito: anote a diferença e use a medição, não a previsão.'}
       ${off.source !== 'mic' || on.source !== 'mic' ? '<br>Atenção: uma das medições não é um sweep feito no app.' : ''}</small></div>`;
   }
+  // Conferência acústica: antes × depois no mesmo lugar, contra o que os filtros deveriam fazer
+  function runVerify() {
+    const pega = id => st.meas.find(m => String(m.id) === $(id).value), a = pega('vA'), b = pega('vB'), out = $('vOut'), v = (x, d = 1) => menos(+x.toFixed(d)).replace('.', ','), aviso = t => { out.innerHTML = `<div class="fd warn"><small>${t}</small></div>`; };
+    if (!a || !b || a === b) return aviso('Escolha duas medições diferentes: antes e depois do EQ.');
+    const fl = (b.eqOn || st.filters).filter(f => f.enabled !== false); if (!fl.length) return aviso('Não há filtros ligados na tabela para conferir.');
+    const w = m => ({ db: measDb(m), weight: quality(m).weight, delayMs: m.posIds ? undefined : m.delayMs }), range = st.range || [num('fLo'), num('fHi')], fs = +val('eqFs'), r = D.verifyEq(w(a), w(b), fl, fs, range, G);
+    if (r.few) return aviso('Os filtros agem em pouca faixa confiável: não dá para conferir.');
+    const t = D.targetShape(targetOpts(), G), lv = num('tLevel'), [i0, i1] = idxRange(...range), sv = smoothArg(val('smEq')), eq = D.eqDb(fl, fs, G);
+    const dev = x => { const s = D.smooth(x, sv, G); let e = 0; for (let i = i0; i <= i1; i++) e += (s[i] - t[i] - lv) ** 2; return v(Math.sqrt(e / (i1 - i0 + 1))); };
+    const L = [], add = (sev, tt, d) => L.push(`<div class="fd ${sev}"><b>${SEV[sev]} ${tt}</b><small>${d}</small></div>`), troca = r.qd !== r.cur;
+    if (r.moved) add('warn', 'Parece outro lugar do microfone', `${r.dt > 0.15 ? `O atraso mudou ${v(r.dt, 2)} ms. ` : ''}Mesmo onde os filtros não agem, a resposta mudou ${v(r.noise)} dB. Repita a medição no mesmo ponto; o resultado abaixo pode enganar.`);
+    if (!r.applied) add('warn', 'O EQ não aparece na segunda medição', 'Confira se os filtros foram programados, se o EQ está ligado e se a ordem das medições está certa.');
+    else {
+      if (troca && !r.moved) add('warn', `O processador faz filtros mais ${r.qd ? 'largos' : 'estreitos'} do que o app previu`, `Com a outra definição do Q, o erro da previsão cai de ${v(r.rmsBy[r.cur], 2)} para ${v(r.rmsBy[r.qd], 2)} dB. Troque a definição, volte à medição sem EQ e calcule de novo.<br><button type="button" data-v="q">Usar esta definição do Q</button>`);
+      if (r.gain < 0.8 || r.gain > 1.2) add('warn', `Ganho diferente do pedido (${v(r.gain * 100, 0)}%)`, 'Confira os ganhos digitados e se não há outro EQ ligado.');
+      if (!L.length) { if (r.rms <= Math.max(1, 1.5 * r.noise)) add('info', 'O processador fez o que os filtros pedem', `Diferença de ${v(r.rms, 2)} dB em relação à previsão. O que ainda falta para o alvo vem da sala ou dos limites do Auto-EQ, não do processador.`);
+        else add('warn', 'O resultado não bate com a previsão', `Diferença de ${v(r.rms, 2)} dB; a maior, de ${v(r.max)} dB, perto de ${fmtHz(r.fMax)} Hz. Confira os valores digitados.`); }
+    }
+    const jaEsta = b.eqOn && eqSig(b.eqOn) === eqSig(fl);
+    out.innerHTML = L.join('') + `<table class="mini vtab"><tr><th style="text-align:left">Desvio do alvo (RMS)</th><th>dB</th></tr><tr><td style="text-align:left">Antes</td><td>${dev(measDb(a))}</td></tr><tr><td style="text-align:left">Previsto</td><td>${dev(measDb(a).map((x, i) => x + eq[i]))}</td></tr><tr><td style="text-align:left">Medido depois</td><td>${dev(measDb(b))}</td></tr></table>`
+      + `<div class="hint">Mudança de nível fora dos filtros: ${v(r.offset)} dB.${a.posIds ? ' O “antes” é uma média: compare com a média das mesmas posições medidas com o EQ.' : ''}</div>`
+      + (r.applied && !jaEsta ? '<div class="hint">Marque a segunda medição como feita com o EQ, para o app não somar os filtros de novo.</div><button type="button" class="full" data-v="m">Marcar como medida com este EQ</button>' : '');
+    out.onclick = e => { const k = e.target.dataset && e.target.dataset.v; if (k === 'q') { $('qDef').value = r.qd || 'rbj'; if (b.eqOn) b.eqOn = setQd(b.eqOn); qDefChanged(); runVerify(); } if (k === 'm') { markEq(b, fl); renderList(); redraw(); save(); runVerify(); setStatus(`"${b.name}" marcada como medida com o EQ`); } };
+  }
+  // Medida como "plano", mas a resposta mudou como os filtros pedem: provavelmente o EQ já estava ligado
+  function askEq(m) {
+    const a = eqMeas(), fl = st.filters.filter(f => f.enabled !== false); if (!a || a === m || m.eqOn || m.dspState !== 'flat' || !fl.length || !st.range) return;
+    const w = x => ({ db: measDb(x), weight: quality(x).weight, delayMs: x.posIds ? undefined : x.delayMs }), r = D.verifyEq(w(a), w(m), fl, +val('eqFs'), st.range, G);
+    if (r.few || !r.applied || r.moved) return;
+    toast(`"${m.name}" parece ter sido medida já com o EQ ligado. Marque, para o app não somar os filtros de novo.`, { act: ['Marcar', () => { markEq(m, fl); renderList(); redraw(); save(); }] });
+  }
+  function verifyDefaults() { // sugere o par mais provável, sem trocar o que a pessoa escolheu
+    if (!$('vA').value && st.eqFor && st.meas.some(m => m.id === st.eqFor)) $('vA').value = String(st.eqFor);
+    if (!$('vB').value) { const k = st.meas.findIndex(m => String(m.id) === $('vA').value), x = k >= 0 && st.meas.slice(k + 1).filter(m => !m.posIds && !isVia(m)).pop(); if (x) $('vB').value = String(x.id); }
+  }
   function renderList() {
-    fillFcSelects();
+    fillFcSelects(); verifyDefaults();
     const L = $('mList'), a = document.activeElement, linha = L.contains(a) && a.closest('[data-mid]'), foco = linha && [linha.dataset.mid, a.dataset.a]; // o foco volta ao mesmo botão
     if (!st.meas.length) { L.innerHTML = '<div class="hint">Nenhuma medição ainda. Meça, importe um .txt (REW/OSM) ou use a sala de demonstração.</div>'; return; }
     L.innerHTML = '';
@@ -1105,7 +1175,7 @@
   $('btnVu').onclick = () => showVu($('vuPop').hidden);
   $('vuClose').onclick = () => { showVu(false); $('btnVu').focus(); };
   $('btnVuZero').onclick = () => { if (st.audio) vuReset(st.audio); drawVu(); };
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('vuPop').hidden) { const dentro = $('vuPop').contains(document.activeElement); showVu(false); if (dentro) $('btnVu').focus(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('vuPop').hidden) { e.stopImmediatePropagation(); const dentro = $('vuPop').contains(document.activeElement); showVu(false); if (dentro) $('btnVu').focus(); } });
   function meterLoop() {
     drawVu(); drawSpl();
     const a = st.audio; if (!a) { $('inMeter').style.width = '0'; return; }
@@ -1211,10 +1281,10 @@
   }
   async function measureSweep() {
     const m = processSweep({ ...await recordSweeps({ out: AP.outCh }), name: val('mName') });
-    m.dspState = val('dspState'); m.mic = MICS[val('micSel')] || ''; addMeasurement(m); bumpName(); showDelay(m.delayMs, undefined, 'Atraso do último sweep');
+    m.dspState = val('dspState'); const comEq = st.filters.length && st.eqFor; if (m.dspState === 'app' && comEq) markEq(m); m.mic = MICS[val('micSel')] || ''; addMeasurement(m); bumpName(); showDelay(m.delayMs, undefined, 'Atraso do último sweep');
     const qa = quality(m);
     setStatus(`Medição pronta · qualidade ${qa.score}/100 · atraso ${m.delayMs.toFixed(1).replace('.', ',')} ms · pico ${m.q.peakIn.toFixed(1).replace('.', ',')} dBFS`);
-    if (qa.score < 50) st.lower = 'q'; syncTabs(); drawBottom();
+    if (qa.score < 50) st.lower = 'q'; syncTabs(); drawBottom(); askEq(m);
   }
   function bumpName() { const n = $('mName'); const m = n.value.match(/^(.*?)(\d+)$/); if (m) n.value = m[1] + (+m[2] + 1); }
 
@@ -1347,12 +1417,19 @@
     drawTop(); if (['rta', 'coh', 'ph', 'sg', 'cmp'].includes(st.lower)) drawBottom();
   }
   // ---------------- Auto-EQ ----------------
+  // Definição do Q do processador (ver qFactor em dsp.js). Só entra no cálculo quando não é a padrão; sem perfil, limita o Q digitado a 16, o teto mais comum
+  const qOpts = () => val('qDef') === 'sym' ? { qDef: 'sym', qMax: curProc() ? D.qTop(curProc()) : 16 } : {};
+  const setQd = fl => { fl.forEach(f => { if (val('qDef') === 'sym') f.qd = 'sym'; else delete f.qd; }); return fl; };
+  function qDefChanged() {
+    setQd(st.filters); renderTable(); redraw(); save(); const tinha = window.XO && XO.getState().res; document.dispatchEvent(new Event('aeq-proc'));
+    const t = [st.filters.some(f => f.auto) && 'Os filtros da tabela continuam os mesmos; a previsão mudou. Volte à medição sem EQ e calcule de novo.', tinha && 'O crossover também precisa ser calculado de novo.'].filter(Boolean); if (t.length) toast(t.join(' '));
+  }
   function eqSettings() {
     return {
       fs: +val('eqFs'), fLo: num('fLo'), fHi: num('fHi'), maxFilters: Math.max(1, num('maxF')),
       maxBoost: num('maxBoost'), overallBoost: num('overallBoost'), maxCut: Math.min(0, num('maxCut')), flatness: Math.max(0.1, num('flat')),
       allowNarrow: val('narrow'), varyQ: val('varyQ'), allowLS: val('allowLS'), allowHS: val('allowHS'), shelfMax: 12,
-      restrictToCrossings: val('cross'),
+      restrictToCrossings: val('cross'), ...qOpts(),
     };
   }
   function runEQ(optimizeOnly) {
@@ -1382,15 +1459,15 @@
   function rms(m) {
     if (!m || !st.range) return null;
     const target = D.targetShape(targetOpts(), G).map(v => v + num('tLevel'));
-    const sm = D.smooth(measDb(m), smoothArg(val('smEq')), G), eq = D.eqDb(st.filters, +val('eqFs'), G);
+    const sm = D.smooth(measDb(m), smoothArg(val('smEq')), G), eq = eqPred(m);
     const [a, b] = idxRange(st.range[0], st.range[1]);
     let s0 = 0, s1 = 0; for (let i = a; i <= b; i++) { const d = sm[i] - target[i]; s0 += d * d; s1 += (d + eq[i]) ** 2; }
     return [Math.sqrt(s0 / (b - a + 1)), Math.sqrt(s1 / (b - a + 1))];
   }
   function preamp() { const eq = D.eqDb(st.filters, +val('eqFs'), G); let mx = 0; G.forEach((f, i) => { if (f >= 20 && f <= 20000) mx = Math.max(mx, eq[i]); }); return -Math.ceil(mx * 10) / 10; }
   function updateKPIs() {
-    const am0 = activeMeas(), r = rms(am0);
-    const vg = (v, d) => menos(+v.toFixed(d)).replace('.', ','), temEq = st.filters.some(f => f.enabled !== false);
+    const am0 = activeMeas(), r = rms(am0), dentro = eqIn(am0);
+    const vg = (v, d) => menos(+v.toFixed(d)).replace('.', ','), temEq = !dentro && st.filters.some(f => f.enabled !== false);
     $('kBefore').textContent = r ? vg(r[0], 2) : '—';
     $('kArrow').hidden = !(r && temEq); $('kAfter').textContent = r && temEq ? vg(r[1], 2) : '';
     // com média de posições, o número que importa é o das posições, não o da curva média (que esconde as diferenças entre elas)
@@ -1402,12 +1479,12 @@
     $('kDelta').setAttribute('aria-label', dl === null ? '' : `${dl <= 0 ? 'melhora de' : 'piora de'} ${vg(Math.abs(dl), 2)} dB`);
     $('kPre').textContent = st.filters.length ? vg(preamp(), 1) : '—';
     const tl = num('tTol'); let tolTxt = ''; // quanto da faixa está dentro da tolerância (com o EQ previsto, se houver)
-    if (am0 && tl > 0) { const t = D.targetShape(targetOpts(), G), lv = num('tLevel'), sm = D.smooth(measDb(am0), smoothArg(val('smEq')), G), eq = D.eqDb(st.filters, +val('eqFs'), G), [a, b] = st.range ? idxRange(...st.range) : idxRange(num('fLo'), num('fHi'));
+    if (am0 && tl > 0) { const t = D.targetShape(targetOpts(), G), lv = num('tLevel'), sm = D.smooth(measDb(am0), smoothArg(val('smEq')), G), eq = eqPred(am0), [a, b] = st.range ? idxRange(...st.range) : idxRange(num('fLo'), num('fHi'));
       const pct = e => { let c = 0; for (let i = a; i <= b; i++) if (Math.abs(sm[i] + (e ? eq[i] : 0) - t[i] - lv) <= tl) c++; return Math.round(c / (b - a + 1) * 100); };
       if (b > a) tolTxt = ` · dentro de ±${vg(tl, 1)} dB: ${pct(false)}%${temEq ? ` → ${pct(true)}%` : ''}${st.range ? '' : ` (${fmtHz(num('fLo'))}–${fmtHz(num('fHi'))} Hz)`}`; }
     $('kTol').textContent = (pr.length > 1 ? ` · na curva média ${vg(r[0], 1)} → ${vg(r[1], 1)} dB` : '') + tolTxt; $('kTol').parentNode.title = $('kTol').parentNode.textContent;
     // o EQ foi calculado para outra medição: os números acima não dizem se ele é bom
-    const ef = eqMeas(), outra = ef && am0 && ef.id !== am0.id && temEq; $('kFor').hidden = !outra; $('kFor').textContent = outra ? `EQ calculado para “${ef.name}”, não para “${am0.name}”` : '';
+    const ef = eqMeas(), outra = ef && am0 && ef.id !== am0.id && temEq; $('kFor').hidden = !outra && !dentro; $('kFor').classList.toggle('ok', dentro); $('kFor').textContent = dentro ? 'Resultado medido, já com este EQ' : outra ? `EQ calculado para “${ef.name}”, não para “${am0.name}”` : '';
     $('kRange').textContent = st.range ? `${fmtHz(st.range[0])}–${fmtHz(st.range[1])} Hz`.replace(/\./g, ',') : 'definida pelo Auto-EQ';
     const am = activeMeas(), qa = quality(am); $('kQ').textContent = qa ? qa.score : '—'; $('kQ').style.color = qa ? scoreColor(qa.score) : ''; $('kQname').textContent = am ? am.name : 'nenhuma medição ativa';
     const n = st.filters.length, nOn = st.filters.filter(f => f.enabled !== false).length; $('kCount').textContent = n ? `${nOn} de ${n} ligados` : 'nenhum';
@@ -1419,7 +1496,7 @@
   function posRows(m) {
     const ids = m.posIds || [], list = [];
     for (const id of ids) { const x = st.meas.find(v => v.id === id); if (x) list.push({ x, role: 'ajuste' }); }
-    for (const x of st.meas) if (x.visible && x !== m && !ids.includes(x.id) && !x.posIds && !isVia(x)) list.push({ x, role: 'validação' }); // uma via sozinha não é uma posição
+    for (const x of st.meas) if (x.visible && x !== m && !ids.includes(x.id) && !x.posIds && !isVia(x) && !eqIn(x)) list.push({ x, role: 'validação' }); // uma via sozinha não é uma posição
     if (!list.length || !st.range) return [];
     const shape = D.targetShape(targetOpts(), G), eq = D.eqDb(st.filters, +val('eqFs'), G), [a, b] = idxRange(st.range[0], st.range[1]), sv = smoothArg(val('smEq'));
     return D.positionReport(list.map(({ x, role }) => ({ name: x.name, role, db: D.smooth(measDb(x), sv, G) })), eq, shape, a, b, G);
@@ -1679,7 +1756,7 @@
   const roomFir = () => firPanel($('firRoom'), { lin: true,
     note: 'Os filtros ligados na tabela, num arquivo só. O volume já desce o necessário para não saturar. Desligue o EQ equivalente no processador, senão a correção dobra. Fase linear pode causar pré-eco nos graves.',
     jobs: () => { if (!needF()) return null; const on = st.filters.filter(f => f.enabled !== false), fs = +val('eqFs'); if (!on.length) { toast('Todos os filtros estão desligados.'); return null; }
-      return { fs, items: [{ name: 'EQ_de_sala', gain: preamp(), secs: r => on.map(f => D.biquad(f.type, f.fc, f.gain, f.q, r)), ref: D.eqDb(on, fs, G) }], done: st.eqBasis === 'flat' ? '' : limpo(modeNote()) }; } });
+      return { fs, items: [{ name: 'EQ_de_sala', gain: preamp(), secs: r => on.map(f => D.bq(f, r)), ref: D.eqDb(on, fs, G) }], done: st.eqBasis === 'flat' ? '' : limpo(modeNote()) }; } });
 
   // Medições no formato de texto do Smaart. Vias medidas em sequência saem com a mesma referência de tempo, para o alinhamento poder ser visto lá.
   async function exportSmaartFiles(list) {
@@ -1700,13 +1777,13 @@
     app: 'INCREMENTAL: a medição foi feita com o EQ anterior deste app JÁ PROGRAMADO. Estes filtros SE SOMAM aos que já estão no processador: não apague os anteriores. Se faltarem bandas, zere o EQ, meça de novo marcando "Plano" e calcule o conjunto completo.' }[st.eqBasis]
     || 'ATENÇÃO: o estado do EQ do processador durante a medição é DESCONHECIDO. Antes de programar, zere o EQ de sala, meça de novo marcando "Plano" e recalcule; senão a correção pode ficar dobrada.');
   const posNote = p => singlePos() ? `${p}ATENÇÃO: EQ calculado de UMA posição só (${eqMeas().name}). Ele vale para aquele ponto; para uma área de escuta, meça de 3 a 9 posições e recalcule pela média.\n` : '';
-  const info = () => { const m = activeMeas(); return `Medição: ${m ? m.name : '—'} · alvo ${num('tLevel').toFixed(1)} dB · faixa ${st.range ? st.range.map(f => fmtHz(f).replace(',', '.')).join('–') + ' Hz' : '—'} · fs ${val('eqFs')} Hz · preamp ${preamp().toFixed(1)} dB · índice de qualidade ${m ? quality(m).score + '/100' : '—'}${corrOn() ? ` · correção pelo Smaart ativa (${st.corr.date})` : ''}`; };
+  const info = () => { const m = activeMeas(); return `Medição: ${m ? m.name : '—'} · alvo ${num('tLevel').toFixed(1)} dB · faixa ${st.range ? st.range.map(f => fmtHz(f).replace(',', '.')).join('–') + ' Hz' : '—'} · fs ${val('eqFs')} Hz · preamp ${preamp().toFixed(1)} dB${val('qDef') === 'sym' ? ' · Q na definição do processador (filtros mais largos)' : ''} · índice de qualidade ${m ? quality(m).score + '/100' : '—'}${corrOn() ? ` · correção pelo Smaart ativa (${st.corr.date})` : ''}`; };
   $('exAPO').onclick = () => needF() && download('autoeq_apo.txt', '# ' + modeNote() + '\n' + posNote('# ') + D.exportAPO(st.filters, preamp()));
   $('exTxt').onclick = () => needF() && download('autoeq_filtros.txt', modeNote() + '\n' + posNote('') + D.exportText(st.filters, info()));
   $('exCam').onclick = () => needF() && download('autoeq_camilladsp.yml', '# ' + modeNote() + '\n' + posNote('# ') + D.exportCamilla(st.filters));
   $('exBq').onclick = () => needF() && download('autoeq_biquads.txt', D.exportBiquads(st.filters, +val('eqFs')));
   $('exResp').onclick = () => { const m = activeMeas(); if (m) download(m.name + '.txt', D.exportResponse(measDb(m), G, m.note)); };
-  $('exPred').onclick = () => { const m = activeMeas(); if (m && needF()) { const eq = D.eqDb(st.filters, +val('eqFs'), G); download(m.name + '_prevista.txt', D.exportResponse(measDb(m).map((v, i) => v + eq[i]), G)); } };
+  $('exPred').onclick = () => { const m = activeMeas(); if (m && needF()) { const eq = eqPred(m); download(m.name + '_prevista.txt', D.exportResponse(measDb(m).map((v, i) => v + eq[i]), G)); } };
   $('exPA2').onclick = () => { const P = curProc(); if (!needF() || !P) return; try { download(`${P.name.replace(/[^\w]+/g, '_')}_eq_sala.txt`, D.exportProcRoom(st.filters, P, modeNote() + (singlePos() ? '\n' + posNote('').trim() : ''))); } catch (e) { toast('Não exportado: ' + e.message, { err: true }); } };
   $('exCopy').onclick = async () => { if (!needF()) return; await navigator.clipboard.writeText(D.exportAPO(st.filters, preamp())); toast('Filtros copiados no formato Equalizer APO.'); };
 
@@ -1782,9 +1859,9 @@
     phase: ['Fase das vias', 'Olhe só perto de cada corte, onde as duas vias tocam juntas. Linhas sobrepostas ali somam por inteiro; até 60° de diferença a perda é pequena; 120° não soma nada; 180° cancela. Longe do corte, uma via está bem mais baixa que a outra e a diferença de fase quase não importa. Um salto de +180 para −180 é só a volta da escala.'],
     ir: ['Impulso das vias', 'Mostra quando o som de cada via chega ao microfone, com a posição medida e a posição depois do delay calculado. Os picos não precisam ficar exatamente juntos: o filtro de corte também atrasa o som, mais nos graves, e o app acerta a fase no corte, que é o que define a soma. Pico para baixo indica polaridade invertida.'],
   };
-  const KEYS_XO = [['?', 'abre esta ajuda'], ['Esc', 'fecha painéis e avisos'], ['Ctrl/⌘ + Z', 'desfaz a exclusão enquanto o aviso está na tela']];
+  const KEYS_XO = [['F', 'amplia os dois gráficos ou volta'], ['?', 'abre esta ajuda'], ['Esc', 'fecha painéis e avisos e sai da ampliação'], ['Ctrl/⌘ + Z', 'desfaz a exclusão enquanto o aviso está na tela']];
   const KEYS = [['G', 'liga ou desliga o tempo real'], ['Espaço', 'captura a curva do tempo real'], ['V', 'recomeça a média'], ['L', 'procura o atraso (Delay finder)'], ['D', 'liga ou desliga o seguir atraso'], [', .', 'atraso −1 / +1 amostra'], ['+ −', 'nível do ruído rosa ou da música, 1 dB por toque'], ['C', 'mostra ou esconde a coerência'],
-    ['Q', 'compara com a medição ativa'], ['P', 'retém os picos do RTA'], ['X', 'mostra ou esconde o alvo'], ['Z', 'passa para a próxima medição'], ['1 a 8', 'troca o gráfico de baixo'], ['Ctrl + clique', 'fixa o cursor e mostra a diferença'], ['← →', 'com o foco no gráfico, move o cursor (Shift: 1 oitava); Enter fixa'], ['Ctrl/⌘ + Z', 'desfaz a exclusão enquanto o aviso está na tela'], ['Esc', 'fecha painéis e avisos e solta o cursor fixo'], ['?', 'abre esta ajuda']];
+    ['Q', 'compara com a medição ativa'], ['P', 'retém os picos do RTA'], ['X', 'mostra ou esconde o alvo'], ['Z', 'passa para a próxima medição'], ['1 a 8', 'troca o gráfico de baixo'], ['F', 'amplia os dois gráficos ou volta'], ['Ctrl + clique', 'fixa o cursor e mostra a diferença'], ['← →', 'com o foco no gráfico, move o cursor (Shift: 1 oitava); Enter fixa'], ['Ctrl/⌘ + Z', 'desfaz a exclusão enquanto o aviso está na tela'], ['Esc', 'fecha painéis e avisos, solta o cursor fixo e sai da ampliação'], ['?', 'abre esta ajuda']];
   function renderHelp() {
     const xo = st.mode === 'xover', T = xo ? LER_XO : LER;
     $('helpBody').innerHTML = (xo ? ['top', 'phase', 'ir'] : ['top', st.lower]).map(k => `<h3>${T[k][0]}</h3><p>${T[k][1]}</p>`).join('') + (xo ? '' : '<div class="hint">Troque a aba do gráfico de baixo para ler sobre os outros.</div>');
@@ -1794,18 +1871,36 @@
   function showHelp(on) { $('helpPop').hidden = !on; $('btnHelp').setAttribute('aria-expanded', on); if (on) { renderHelp(); $('helpClose').focus(); } }
   function footOpen(on) { document.body.classList.toggle('footopen', on); $('btnFoot').setAttribute('aria-expanded', on); redraw(); const b = [...document.querySelectorAll('[data-foot]')].find(x => x.offsetParent); if (b) b.focus(); }
   document.querySelector('footer').addEventListener('click', e => { if (e.target.closest('[data-foot]')) footOpen(!document.body.classList.contains('footopen')); });
+  // Gráficos ampliados: '' (normal), 'both', 'top' ou 'bottom'. Só muda o layout; não é salvo
+  const BIG = { both: 'os dois gráficos', top: 'o gráfico de cima', bottom: 'o gráfico de baixo' }, bigOf = () => document.body.dataset.big || '';
+  function bigButtons() {
+    document.querySelectorAll('button[data-big]').forEach(b => {
+      const k = b.dataset.big, on = bigOf() === k, t = on ? 'Voltar ao tamanho normal' : k === 'both' && bigOf() ? 'Ver os dois gráficos' : `Ampliar ${BIG[k]}`;
+      b.innerHTML = ic(on ? 'min' : 'max') + (k === 'both' ? `<span class="lbl">${on ? 'Voltar' : bigOf() ? 'Ver os dois' : 'Ampliar'}</span>` : ''); b.title = t + (on ? ' (Esc)' : k === 'both' && !bigOf() ? ' (F)' : ''); b.setAttribute('aria-label', t);
+    });
+  }
+  function setBig(k) {
+    if (k === bigOf()) return;
+    if (k) { document.body.classList.remove('footopen'); document.querySelectorAll('[data-foot]').forEach(b => b.setAttribute('aria-expanded', false)); document.body.dataset.big = k; scrollTo(0, 0); } else delete document.body.dataset.big;
+    bigButtons(); redraw(); const f = document.activeElement; // o controle em foco pode ter sumido da tela
+    if (f && f !== document.body && !f.offsetParent) [...document.querySelectorAll('button[data-big]')].find(b => b.offsetParent)?.focus();
+  }
+  document.querySelector('main').addEventListener('click', e => { const b = e.target.closest('button[data-big]'); if (b) setBig(bigOf() === b.dataset.big ? '' : b.dataset.big); });
+  for (const e of [$('emMeasure'), $('emXoMeasure'), document.querySelector('.skip')]) e.addEventListener('click', () => setBig(''), true); // levam aos ajustes, que ficam escondidos
+  bigButtons();
   $('btnHelp').onclick = () => showHelp($('helpPop').hidden);
   $('helpClose').onclick = () => { showHelp(false); $('btnHelp').focus(); };
   $('keysOn').addEventListener('change', save);
   const flip = id => { $(id).checked = !$(id).checked; $(id).dispatchEvent(new Event('change', { bubbles: true })); };
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { if (!$('helpPop').hidden) { showHelp(false); $('btnHelp').focus(); } else if ($('toast').classList.contains('on')) closeToast(); else if (st.lockF) { st.lockF = null; placeLock(); } else if (document.body.classList.contains('footopen')) footOpen(false); return; }
+    if (e.key === 'Escape') { if (!$('helpPop').hidden) { showHelp(false); $('btnHelp').focus(); } else if ($('toast').classList.contains('on')) closeToast(); else if (st.lockF) { st.lockF = null; placeLock(); } else if (bigOf()) { if (!$('ask').open) setBig(''); } else if (document.body.classList.contains('footopen')) footOpen(false); return; }
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && undos.length && !e.target.closest?.('input:not([type=checkbox]):not([type=color]), textarea')) { e.preventDefault(); runUndo(); return; }
-    if (st.mode === 'xover' && e.key !== '?' || !val('keysOn') || e.ctrlKey || e.metaKey || e.altKey || e.repeat && !',.'.includes(e.key)) return;
+    if (st.mode === 'xover' && !'?fF'.includes(e.key) || !val('keysOn') || e.ctrlKey || e.metaKey || e.altKey || e.repeat && !',.'.includes(e.key)) return;
     const t = e.target; if (t.closest && t.closest('input:not([type=checkbox]), select, textarea, [contenteditable]')) return;
     if (e.key === ' ' && t.closest && t.closest('button, summary, a, input, [role=dialog]')) return; // espaço continua acionando o controle em foco
     const k = e.key.toLowerCase(), tabs = [...$('lowerTabs').querySelectorAll('button')];
-    const act = { g: () => { setSig('live'); $('btnPink').click(); }, ' ': () => st.live && cap.click(), v: resetLive, l: () => st.audio && delayFinder(), d: () => { flip('dlyTrack'); toast('Seguir o atraso: ' + (val('dlyTrack') ? 'ligado' : 'desligado')); }, ',': () => nudge(-1), '.': () => nudge(1), '+': () => stepLevel(1), '=': () => stepLevel(1), '-': () => stepLevel(-1),
+    if (bigOf() === 'top' && (k === 'q' || /^[1-8]$/.test(k))) setBig('both'); // o atalho troca o gráfico de baixo: mostra os dois
+    const act = { f: () => setBig(bigOf() ? '' : 'both'), g: () => { setSig('live'); $('btnPink').click(); }, ' ': () => st.live && cap.click(), v: resetLive, l: () => st.audio && delayFinder(), d: () => { flip('dlyTrack'); toast('Seguir o atraso: ' + (val('dlyTrack') ? 'ligado' : 'desligado')); }, ',': () => nudge(-1), '.': () => nudge(1), '+': () => stepLevel(1), '=': () => stepLevel(1), '-': () => stepLevel(-1),
       c: () => { st.show.coh = !st.show.coh; buildLegend(); drawTop(); }, x: () => { st.show.target = !st.show.target; buildLegend(); drawTop(); }, p: () => { flip('rtaPeak'); toast('Reter picos: ' + (val('rtaPeak') ? 'ligado' : 'desligado')); },
       q: () => { if (st.active === null) return; fillFcSelects(); $('cmpRef').value = String(st.active); st.lower = 'cmp'; syncTabs(); drawBottom(); },
       z: () => { const v = st.meas.filter(m => shown(m) || m.id === st.active); if (v.length < 2) return; st.active = v[(v.findIndex(m => m.id === st.active) + 1) % v.length].id; renderList(); redraw(); save(); }, '?': () => showHelp($('helpPop').hidden) }[k]
@@ -1843,7 +1938,8 @@
     const sourceFindings = [];
     for (const m of sel) for (const f of quality(m).findings) if (['refl', 'jit', 'lat'].includes(f.code)) sourceFindings.push({ ...f, pos: m.name });
     const ds = new Set(sel.map(m => m.dspState || 'other'));
-    addMeasurement({ name: `Média (${sel.length} posições${{ npow: ', níveis igualados', wdb: ', dB pela confiança', db: ', dB' }[tipo] || ''})`, db, source: sel.every(m => m.source === 'demo') ? 'demo' : 'avg', spatialStd, positions: sel.length, posIds: sel.map(m => m.id), dspState: ds.size === 1 ? [...ds][0] : 'mixed', q, coh, sourceFindings,
+    const comEq = sel.every(m => m.eqOn && eqSig(m.eqOn) === eqSig(sel[0].eqOn)) ? sel[0].eqOn : undefined; // todas com o mesmo EQ: a média também
+    addMeasurement({ eqOn: comEq, name: `Média (${sel.length} posições${{ npow: ', níveis igualados', wdb: ', dB pela confiança', db: ', dB' }[tipo] || ''})`, db, source: sel.every(m => m.source === 'demo') ? 'demo' : 'avg', spatialStd, positions: sel.length, posIds: sel.map(m => m.id), dspState: ds.size === 1 ? [...ds][0] : 'mixed', q, coh, sourceFindings,
       device: sel[0].device || '', fs: sel[0].fs });
     if (fora) toast(`Média de ${sel.length} posições. ${fora === 1 ? 'A média anterior marcada ficou' : `As ${fora} médias anteriores marcadas ficaram`} de fora.`);
   };
@@ -1856,7 +1952,7 @@
   $('btnEQ').onclick = () => runEQ(false);
   $('btnOpt').onclick = () => runEQ(true);
   $('btnClear').onclick = () => { st.filters = st.filters.filter(f => !f.auto); st.range = null; renderTable(); redraw(); save(); };
-  $('btnAdd').onclick = () => { st.filters.push({ type: 'PK', fc: 100, gain: -3, q: 4, enabled: true, auto: false }); st.filters.sort((a, b) => a.fc - b.fc); renderTable(); redraw(); save(); };
+  $('btnAdd').onclick = () => { st.filters.push(...setQd([{ type: 'PK', fc: 100, gain: -3, q: 4, enabled: true, auto: false }])); st.filters.sort((a, b) => a.fc - b.fc); renderTable(); redraw(); save(); };
   document.querySelectorAll('aside input, aside select').forEach(e => { if (![...AUDIO_IDS, 'outLvl'].includes(e.id)) e.addEventListener('change', () => { save(); redraw(); }); });
   $('tLevel').addEventListener('change', () => { $('tAuto').checked = false; st.y = null; save(); redraw(); });
   window.addEventListener('resize', redraw);
@@ -1899,7 +1995,9 @@
       + (notas ? `<details class="full"><summary class="hint">Observações do manual</summary><div class="hint">${notas}</div></details>` : '')
       + (L.sources && L.sources.length ? `<div class="hint">Fonte: ${L.sources.map((u, i) => `<a href="${u}" target="_blank" rel="noopener">manual${L.sources.length > 1 ? ' ' + (i + 1) : ''}</a>`).join(' · ')}</div>` : '');
   }
-  $('fcRun').onclick = runFilterCheck;
+  $('fcRun').onclick = runFilterCheck; $('vRun').onclick = runVerify;
+  $('qDef').addEventListener('change', qDefChanged); $('envSel').addEventListener('change', applyEnv);
+  for (const id of ['lfRise', 'lfRiseS', 'lfRiseE', 'hfFall', 'hfFallS', 'roomCurve']) $(id).addEventListener('change', () => { if (envOf()) { $('envSel').value = ''; envInfo(); save(); } }); // mexeu na curva: passa a ser personalizada
   $('procSel').addEventListener('change', () => { applyProc(); st.filters = pa2Round(st.filters); renderTable(); redraw(); save(); document.dispatchEvent(new Event('aeq-proc')); });
   ['maxF', 'maxCut', 'maxBoost'].forEach(id => $(id).addEventListener('change', () => { applyProc(); save(); }));
 
@@ -1930,7 +2028,7 @@
       { id: 'medir', t: 'Medir', secs: ['sec-sig', 'sec-spl'] },
       { id: 'analisar', t: 'Analisar', secs: ['sec-meas', 'sec-smaart', 'sec-q', 'sec-crit'] },
       { id: 'corrigir', t: 'Corrigir', secs: ['sec-target', 'sec-autoeq'] },
-      { id: 'exportar', t: 'Exportar e conferir', secs: ['sec-export', 'sec-check'] },
+      { id: 'exportar', t: 'Exportar e conferir', secs: ['sec-export', 'sec-verify', 'sec-check'] },
     ],
     xover: [
       { id: 'equip', t: 'Equipamento e sistema', secs: ['sec-audio', 'sec-gen', 'sec-mic', 'sec-proc', 'sec-xo1'] },
@@ -1943,7 +2041,7 @@
   delete ui.open; // até a 1.37 guardava todos os passos como abertos
   // Básico: só o necessário para medir e corrigir. Avançado: tudo. Os valores escondidos continuam valendo, por isso a contagem dos alterados.
   const ADV = ['srSel', 'reps', 'winL', 'fftPow', 'magAvg', 'cohAlertOn', 'cohBlank', 'refGate', 'dlyTrack', 'ovNames', 'ovLevel', 'avgType', 'tFit', 'tFitAll', 'tTol', 'lfCut', 'hfCut', 'lfRiseS', 'hfFall', 'btnHouse',
-    'overallBoost', 'maxCut', 'flat', 'smEq', 'eqFs', 'narrow', 'varyQ', 'allowLS', 'allowHS', 'cross', 'useW', 'noNull', 'btnOpt', 'exCam', 'exBq', 'exResp', 'exPred', 'sec-smaart', 'sec-crit', 'sec-check'];
+    'overallBoost', 'maxCut', 'flat', 'smEq', 'eqFs', 'narrow', 'varyQ', 'allowLS', 'allowHS', 'cross', 'useW', 'noNull', 'btnOpt', 'qDef', 'exCam', 'exBq', 'exResp', 'exPred', 'sec-smaart', 'sec-crit', 'sec-check'];
   ADV.forEach(id => { let e = $(id); if (e.closest('label.chk')) e = e.closest('label.chk'); else if (e.parentNode.classList.contains('row')) e = e.parentNode; e.classList.add('adv'); const p = e.previousElementSibling; if (p && p.matches('label.f') && !e.matches('details, button, label')) p.classList.add('adv'); });
   function advCount() {
     let n = 0; document.querySelectorAll('#steps .adv input, #steps input.adv, #steps .adv select, #steps select.adv').forEach(e => { if (e.closest('#xoSetup') || e.closest('#sec-smaart, #sec-check')) return;
@@ -2057,6 +2155,7 @@
     if (!p || p.format !== PROJ_FORMAT) throw new Error('não é um arquivo de projeto do TargetTune');
     stopGen(); if (st.live) stopLive?.(); closeToast(); // o "Desfazer" pendente era do projeto anterior
     for (const [k, v] of Object.entries(p.settings || {})) { const e = $(k); if (!e) continue; if (e.type === 'checkbox') e.checked = v; else e.value = v; }
+    for (const id of NOVOS) if (!(id in (p.settings || {}))) padrao(id);
     const d = p.data || {};
     st.meas = (d.meas || []).map(m => ({ ...m, db: Float64Array.from(m.db), ir: m.ir ? Float64Array.from(m.ir) : undefined }));
     st.active = null; st.mode = p.mode === 'xover' ? 'xover' : 'room'; st.cal = d.cal || null; st.corr = d.corr || null; st.house = d.house || null; st.filters = d.filters || []; st.range = d.range || null;
@@ -2066,7 +2165,7 @@
     syncTabs(); syncLiveUi(); irCache.clear(); splRefUi(); drawSpl(); st.det = null; st.fitOld = null; $('btnFitUndo').hidden = true; $('fitInfo').textContent = '';
     if (window.XO) window.XO.restore(p.xover);
     st.activeBy = readActive(d); st.active = pickActive(st.mode, st.activeBy[st.mode]); // depois do XO: ele diz qual é a soma das vias
-    renderList(); renderTable(); calInfoTxt(); houseInfoTxt(); micInfoTxt(); save(); setMode(st.mode); buildSteps(st.mode, true); markSaved();
+    renderList(); renderTable(); calInfoTxt(); houseInfoTxt(); envInfo(); micInfoTxt(); $('vOut').innerHTML = ''; save(); setMode(st.mode); buildSteps(st.mode, true); markSaved();
   }
   function showProjectName() { $('projName').textContent = st.projectName ? '· ' + st.projectName : ''; document.title = (st.projectName ? st.projectName + ' — ' : '') + 'TargetTune'; }
   async function saveProject() { // devolve true só se salvou (cancelar a janela não salva)
@@ -2194,7 +2293,7 @@
   a11yAgenda();
   // ---------------- Inicialização ----------------
   load(); setSig(val('sig') === 'live' ? 'live' : 'sweep'); applyProc(); levelUi(); rgUi();
-  buildLegend(); renderList(); renderTable(); calInfoTxt(); houseInfoTxt(); micInfoTxt(); syncTabs(); syncLiveUi(); showProjectName(); splRefUi();
+  buildLegend(); renderList(); renderTable(); calInfoTxt(); houseInfoTxt(); envInfo(); micInfoTxt(); syncTabs(); syncLiveUi(); showProjectName(); splRefUi();
   buildSteps(st.mode === 'xover' ? 'xover' : 'room');
   fillChannels(2, 2); $('srSel').value = AP.srSel;
   if (navigator.mediaDevices) listDevices().catch(() => {});

@@ -156,6 +156,9 @@
   }
   function smooth(db, frac, grid = GRID, ppo = PPO) {
     if (!frac) return Float64Array.from(db);
+    if (frac === 'mid') { // graves como na variável; de 200 a 400 Hz passa para 1/6 de oitava: acima da região dos modos, só desvio largo merece filtro
+      const a = smooth(db, 'var', grid, ppo), b = smooth(db, 6, grid, ppo); return a.map((v, i) => { const t = Math.max(0, Math.min(1, Math.log2(grid[i] / 200))); return v * (1 - t) + b[i] * t; });
+    }
     // soma direta (sem prefixos acumulados: evita perda de precisão com faixa dinâmica grande)
     const n = db.length, out = new Float64Array(n);
     for (let i = 0; i < n; i++) {
@@ -217,6 +220,25 @@
     // medição elétrica não tem sala no caminho: a tolerância é apertada (RMS ≤ 0,25 dB e nenhum ponto além de 0,5 dB)
     const rms = Math.sqrt(s / d.length);
     return { offset, rms, max: mx, fMax: fmx, range: [grid[iLo], grid[iHi]], ok: rms <= 0.25 && Math.abs(mx) <= 0.5 };
+  }
+  /* Confere o EQ pela medição ACÚSTICA: antes (sem EQ) e depois (com EQ), no mesmo ponto. a, b: {db, weight?, delayMs?}; fl: filtros ligados.
+   * Compara "depois − antes" com o que os filtros deveriam fazer, só onde eles agem e onde as duas medições são confiáveis. Devolve
+   * {offset, rms, gain (1 = ganho certo), moved, applied, qd (definição do Q que melhor explica), rmsBy, max, fMax, noise, few} */
+  function verifyEq(a, b, fl, fs, range, grid = GRID) {
+    const cur = (fl.find(f => f.qd) || {}).qd || '', S = x => smooth(x, 24, grid), a0 = S(a.db), d = S(b.db).map((v, i) => v - a0[i]);
+    let lo = grid.findIndex(f => f >= range[0]), hi = grid.length - 1; while (hi > lo && grid[hi] > range[1]) hi--;
+    const pred = qd => { const e = eqDb(fl.map(f => ({ ...f, qd: qd || undefined })), fs, grid), s = S(a.db.map((v, i) => v + e[i])); return s.map((v, i) => v - a0[i]); };
+    const P = { '': pred(''), sym: pred('sym') }, idx = [], fora = [];
+    for (let i = lo; i <= hi; i++) { if ((a.weight && a.weight[i] < 0.5) || (b.weight && b.weight[i] < 0.5)) continue; const e = Math.max(Math.abs(P[''][i]), Math.abs(P.sym[i])); if (e > 0.75) idx.push(i); else if (e < 0.4) fora.push(i); }
+    const few = idx.length < PPO / 4, rmsOf = v => v.length ? Math.sqrt(v.reduce((s, x) => s + x * x, 0) / v.length) : 0;
+    // nível: o que mudou onde os filtros não agem; sem trecho assim, a mediana do erro
+    const offset = fora.length > PPO / 3 ? median(fora.map(i => d[i])) : median(idx.map(i => d[i] - P[cur][i])) || 0;
+    const err = q => idx.map(i => d[i] - offset - P[q][i]), rmsBy = { '': rmsOf(err('')), sym: rmsOf(err('sym')) }, noise = rmsOf(fora.map(i => d[i] - offset));
+    let qd = cur; const alt = cur ? '' : 'sym'; if (rmsBy[cur] - rmsBy[alt] > Math.max(0.2, 0.25 * rmsBy[cur])) qd = alt;
+    let xy = 0, xx = 0; for (const i of idx) { xy += (d[i] - offset) * P[qd][i]; xx += P[qd][i] ** 2; }
+    const gain = xx ? xy / xx : 0, dt = Number.isFinite(a.delayMs) && Number.isFinite(b.delayMs) ? Math.abs(a.delayMs - b.delayMs) : null;
+    let max = 0, fMax = null; idx.forEach(i => { const e = d[i] - offset - P[cur][i]; if (Math.abs(e) > Math.abs(max)) { max = e; fMax = grid[i]; } });
+    return { offset, rms: rmsBy[cur], rmsBy, gain, applied: gain > 0.4, moved: (dt !== null && dt > 0.15) || noise > 2, dt, noise, qd, cur, max, fMax, few };
   }
   // Efeito previsto de um EQ em várias posições: erro RMS em relação ao alvo antes e depois, descontado o nível de cada posição.
   // pos: [{name, db, role}] (db já suavizado) · eq: dB do EQ · shape: forma do alvo (sem nível) · iLo..iHi: faixa de ajuste
@@ -343,9 +365,16 @@
   // levelOnly: usa o formato que está na tela (cortes, curva de sala, house curve) e acha só o nível.
   // o = {type:'full'|'bass'|'sub', levelOnly, room (ajustar a queda), opts (opções atuais do targetShape), weight?}
   // Devolve {ok, level, hfFall, lfCut, lfSlope, hfCut, hfSlope, clamped, rms, band} ou {ok:false, why}
+  // Os cortes dizem até onde a CAIXA vai. São achados com um alvo neutro (sem reforço de graves nem house curve): senão, um alvo com mais grave
+  // faria a mesma caixa parecer curta, e o corte anularia o reforço pedido. keepFall: a queda dos agudos é a da tela (ambiente escolhido).
   function fitTarget(db, o, grid = GRID) {
+    const op = o.opts, shaped = (op.lfRise && op.lfRise.gain) || (op.house && op.house.f.length) || o.keepFall;
+    if (!o.levelOnly && !o.cuts && shaped) {
+      const n = fitTarget(db, { ...o, keepFall: false, room: true, opts: { ...op, lfRise: null, house: null, hfFall: { slope: 0.5, start: 1000 } } }, grid);
+      return n.ok ? fitTarget(db, { ...o, cuts: { lf: { f: n.rawLf, s: n.lfSlope }, hf: { f: n.rawHf, s: n.hfSlope } } }, grid) : n;
+    }
     const sm = smooth(db, 6, grid), n = grid.length, sub = o.type === 'sub', w = i => o.weight ? o.weight[i] : 1, at = f => { let i = 0; while (i < n - 1 && grid[i] < f) i++; return i; };
-    const hs = o.opts.hfFall, fit = !o.levelOnly && o.room && !sub && hs && !(o.opts.house && o.opts.house.f.length), MAXF = 1.5, pref = fit ? Math.max(0, Math.min(MAXF, hs.slope || 0)) : 0;
+    const hs = o.opts.hfFall, fit = !o.levelOnly && !o.keepFall && o.room && !sub && hs && !(o.opts.house && o.opts.house.f.length), MAXF = 1.5, pref = fit ? Math.max(0, Math.min(MAXF, hs.slope || 0)) : 0;
     const cL = o.levelOnly && o.opts.lfCut || 0, cH = o.levelOnly && o.opts.hfCut || 20000; // cortes já escolhidos: o nível sai de dentro deles
     const fixed = targetShape({ ...o.opts, ...(o.levelOnly ? {} : { lfCut: 0, hfCut: 0 }), ...(fit ? { hfFall: null } : {}) }, grid), kF = fit ? targetShape({ hfFall: { ...hs, slope: 1 } }, grid) : null;
     const a0 = at(sub ? 30 : 300), b0 = at(sub ? 90 : 2000), v0 = Array.from(sm.slice(a0, b0 + 1), (v, i) => v - fixed[a0 + i]).sort((x, y) => x - y);
@@ -360,7 +389,7 @@
       return none - best.e > 0.8 ? best : { f: 0, s: 24, e: none };
     };
     for (let it = 0; it < 5; it++) {
-      lf = edge(true, 16, sub ? 60 : 1000, at(12), at(sub ? 90 : 1500), [12, 24, 36, 48]); hf = edge(false, sub ? 50 : 200, 16000, at(sub ? 40 : 150), at(19000), [12, 24, 48]);
+      if (o.cuts) { lf = o.cuts.lf; hf = o.cuts.hf; } else { lf = edge(true, 16, sub ? 60 : 1000, at(12), at(sub ? 90 : 1500), [12, 24, 36, 48]); hf = edge(false, sub ? 50 : 200, 16000, at(sub ? 40 : 150), at(19000), [12, 24, 48]); }
       if (!sub && hf.f && hf.f < 1000) return { ok: false, why: 'sub' }; if (!sub && lf.f > 300) return { ok: false, why: 'via' };
       lo = at(Math.max(sub ? 20 : 30, lf.f * (sub ? 1.2 : 1.5), cL * 1.2)); hi = at(Math.min(sub ? 200 : 10000, (hf.f || 20000) * 0.7, cH * 0.8)); if (hi - lo < PPO * (sub ? 0.4 : 2)) return { ok: false, why: 'curta' };
       let used = 0; for (let i = lo; i <= hi; i++) used += usable(i); if (used < (hi - lo) * 0.4) return { ok: false, why: 'confianca' };
@@ -372,7 +401,7 @@
     }
     const raw = fall; fall = Math.round(fall * 10) / 10; level();
     let c = 0, e2 = 0; for (let i = lo; i <= hi; i++) if (usable(i)) { e2 += (sm[i] - model(i)) ** 2; c++; }
-    return { ok: true, level: +L.toFixed(1), hfFall: kF ? +fall.toFixed(1) : null, lfCut: Math.round(lf.f), lfSlope: lf.s, hfCut: Math.round(hf.f), hfSlope: hf.s,
+    return { ok: true, level: +L.toFixed(1), hfFall: kF ? +fall.toFixed(1) : null, lfCut: Math.round(lf.f), lfSlope: lf.s, hfCut: Math.round(hf.f), hfSlope: hf.s, rawLf: lf.f, rawHf: hf.f,
       clamped: kF && raw >= MAXF - 0.01 ? ['fall'] : [], rms: Math.sqrt(e2 / c), band: [grid[lo], grid[hi]] };
   }
   // ---------- Biquads RBJ ----------
@@ -391,6 +420,11 @@
     } else return { b0: 1, b1: 0, b2: 0, a1: 0, a2: 0 };
     return { b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: a1 / a0, a2: a2 / a0 };
   }
+  // Definição do Q. Sem marca: a do app (RBJ, a mesma do Equalizer APO e do CamillaDSP). qd 'sym': o processador mede a largura de outro jeito,
+  // e o mesmo número dá um sino mais largo quanto maior o ganho. f.q é sempre o número que se DIGITA; effQ() é o equivalente na conta do app.
+  const qFactor = (gain, qd) => qd === 'sym' ? Math.pow(10, -Math.abs(gain) / 40) : 1;
+  const effQ = f => f.qd && f.type === 'PK' ? f.q * qFactor(f.gain, f.qd) : f.q;
+  const bq = (f, fs) => biquad(f.type, f.fc, f.gain, effQ(f), fs);
   const trigCache = new Map();
   function trig(fs, grid) {
     const key = fs + ':' + grid.length;
@@ -404,7 +438,7 @@
   function filterDb(flt, fs, grid = GRID, out) {
     out = out || new Float64Array(grid.length);
     if (!flt.enabled && flt.enabled !== undefined) { out.fill(0); return out; }
-    const { b0, b1, b2, a1, a2 } = biquad(flt.type, flt.fc, flt.gain, flt.q, fs), { c1, c2 } = trig(fs, grid);
+    const { b0, b1, b2, a1, a2 } = bq(flt, fs), { c1, c2 } = trig(fs, grid);
     const nb0 = b0 * b0 + b1 * b1 + b2 * b2, nb1 = 2 * (b0 * b1 + b1 * b2), nb2 = 2 * b0 * b2;
     const na0 = 1 + a1 * a1 + a2 * a2, na1 = 2 * (a1 + a1 * a2), na2 = 2 * a2;
     for (let i = 0; i < grid.length; i++)
@@ -470,13 +504,14 @@
       if (f.type === 'PK') {
         const lo = f.sign > 0 ? 0 : s.maxCut, hi = f.sign < 0 ? 0 : s.maxBoost;
         f.gain = Math.min(Math.max(f.gain, lo), hi);
-        f.q = Math.min(Math.max(f.q, 0.3), maxQ(f.fc, f.gain, s));
+        const k = qFactor(f.gain, s.qDef); // o limite acústico vale para a largura real; o do processador, para o número digitado
+        f.q = Math.min(Math.max(f.q, 0.3 / k), maxQ(f.fc, f.gain, s) / k, s.qDef && s.qMax || Infinity);
       } else { f.gain = Math.min(Math.max(f.gain, -s.shelfMax), s.shelfMax); f.q = Math.min(Math.max(f.q, 0.5), 1.0); }
     };
 
     // Teto de reforço dentro dos cancelamentos: 1 dB além do que a região em volta pede (±1/2 oitava, sem contar os próprios vales).
     // Vale para a soma dos filtros, então nem um filtro vizinho nem o otimizador conseguem encher o vale.
-    const nullCap = [];
+    const nullCap = [], qd = s.qDef ? { qd: s.qDef } : {};
     if (s.noBoost) {
       const h = Math.round(PPO / 2);
       for (let i = iLo; i <= iHi; i++) {
@@ -553,11 +588,11 @@
       return sum / n;
     };
     if (s.initial && s.initial.length) { // modo "otimizar": parte dos filtros existentes, sem acrescentar
-      for (const f0 of s.initial) { const f = { type: f0.type, fc: f0.fc, gain: f0.gain, q: f0.q, auto: true, sign: Math.sign(f0.gain) || -1,
+      for (const f0 of s.initial) { const f = { type: f0.type, fc: f0.fc, gain: f0.gain, q: f0.q, ...qd, auto: true, sign: Math.sign(f0.gain) || -1,
         fMin: Math.max(grid[0], f0.fc / 1.15), fMax: Math.min(grid[grid.length - 1], f0.fc * 1.15) }; clampF(f); filters.push(f); }
       optimize(80);
       filters.sort((a, b) => a.fc - b.fc);
-      return { filters: filters.map(f => ({ type: f.type, fc: f.fc, gain: f.gain, q: f.q, enabled: true, auto: true })), range: [fLo, fHi] };
+      return { filters: filters.map(f => ({ type: f.type, fc: f.fc, gain: f.gain, q: f.q, ...(f.type === 'PK' ? qd : {}), enabled: true, auto: true })), range: [fLo, fHi] };
     }
     if (s.allowLS) { const e = edge(true); if (e !== null && Math.abs(e) > s.flatness) { const fc = Math.min(fLo * 2, fHi); filters.push({ type: 'LS', fc, gain: -e, q: 0.707, fMin: fLo, fMax: Math.min(fLo * 8, fHi), auto: true }); clampF(filters.at(-1)); } }
     if (s.allowHS) { const e = edge(false); if (e !== null && Math.abs(e) > s.flatness) { const fc = Math.max(fHi / 2, fLo); filters.push({ type: 'HS', fc, gain: -e, q: 0.707, fMin: Math.max(fHi / 8, fLo), fMax: fHi, auto: true }); clampF(filters.at(-1)); } }
@@ -588,7 +623,7 @@
       const bw = Math.max((h - l) / PPO, 1 / 24);
       const fc = grid[pk + iLo];
       if (filters.some(f => Math.abs(Math.log2(f.fc / fc)) < 1 / 6)) { skip.add(best.key); continue; }
-      const flt = { type: 'PK', fc, gain: -r[pk], sign: Math.sign(-r[pk]), q: bwToQ(bw), fMin: Math.max(fLo, fc / 1.15), fMax: Math.min(fHi, fc * 1.15), auto: true };
+      const flt = { type: 'PK', fc, gain: -r[pk], sign: Math.sign(-r[pk]), q: bwToQ(bw) / qFactor(r[pk], s.qDef), ...qd, fMin: Math.max(fLo, fc / 1.15), fMax: Math.min(fHi, fc * 1.15), auto: true };
       clampF(flt);
       const before = cost(resid(total()));
       filters.push(flt);
@@ -614,7 +649,7 @@
       filters.splice(k, 1); resp.length = filters.length; optimize(40);
     }
     filters.sort((a, b) => a.fc - b.fc);
-    return { filters: filters.map(f => ({ type: f.type, fc: f.fc, gain: f.gain, q: f.q, enabled: true, auto: true })), range: [fLo, fHi] };
+    return { filters: filters.map(f => ({ type: f.type, fc: f.fc, gain: f.gain, q: f.q, ...(f.type === 'PK' ? qd : {}), enabled: true, auto: true })), range: [fLo, fHi] };
   }
 
   function solve(A, b) { // Gauss com pivoteamento parcial
@@ -879,6 +914,8 @@
         if (t > c.maxRt) add('warn', 'rt', `Ambiente reverberante (RT60 ≈ ${t.toFixed(2).replace('.', ',')} s)`, `Acima de ${String(c.maxRt).replace('.', ',')} s. O EQ deve se limitar aos graves (modos); nos médios/agudos a correção não melhora a percepção. Tapetes, cortinas, sofás e painéis absorventes ajudam mais.`);
         if (lowB.length && Math.max(...lowB) > 2 * t && Math.max(...lowB) > 0.5) add('info', 'modes', 'Graves com decaimento longo', `RT60 nos graves ≈ ${Math.max(...lowB).toFixed(2).replace('.', ',')} s: modos ressonantes fortes. O EQ corta bem os picos, mas não encurta o “boom” como tratamento (bass traps).`);
       }
+      if (c.minC50 > 0) { const v = c50Mid(q.rt); // clareza é da sala, não da medição: não mexe na nota
+        if (v !== null && v < c.minC50) add('info', 'c50', `Clareza baixa para a voz (C50 de ${v.toFixed(1).replace('.', ',')} dB)`, `Média de 500 Hz a 2 kHz; a meta é ${String(c.minC50).replace('.', ',')} dB ou mais. O EQ não aumenta a clareza: aproxime a caixa, aponte-a só para o público ou trate a sala.`); }
       const b1k = q.rt.find(b => b.f === 1000);
       if (b1k && b1k.drr > 10) add('info', 'near', 'Microfone muito perto da caixa', `Som direto ${b1k.drr.toFixed(0)} dB acima do refletido: medição de campo próximo, não representa a posição de escuta. Meça onde você ouve.`);
       if (b1k && b1k.drr < -12) add('info', 'far', 'Pouco som direto no microfone', 'Muito som refletido em relação ao direto: verifique se o microfone não está obstruído e use mais suavização acima de ~500 Hz.');
@@ -911,7 +948,12 @@
     const nulls = findNulls(m.db, grid);
     for (let i = 0; i < grid.length; i++) if (nulls.narrow[i]) w[i] = Math.min(w[i], 0.15); else if (nulls.mark[i]) w[i] = Math.min(w[i], 0.6); // no vale largo a medição vale (dá para cortar); só não se reforça
     const nIn = nulls.list.filter(n => n.f >= grid[iLo] && n.f <= grid[iHi]);
-    if (nIn.length) add('info', 'null', `${nIn.length} cancelamento(s) detectado(s)`, `Vales em ${nIn.slice(0, 5).map(n => fmtF(n.f) + (n.wide ? ' (largo: parede ou piso próximo)' : '')).join(', ')}: interferência entre a caixa e reflexões/limites. Não serão reforçados (EQ não preenche cancelamentos); mude a posição da caixa ou do ouvinte.`);
+    if (nIn.length) add('info', 'null', `${nIn.length} cancelamento(s) detectado(s)`, `Vales em ${nIn.slice(0, 5).map(n => fmtF(n.f) + (n.wide ? ` (largo: parede ou piso próximo, a cerca de ${wallDist(n.f).toFixed(2).replace('.', ',')} m da caixa se for a parede de trás)` : '')).join(', ')}: interferência entre a caixa e reflexões/limites. Não serão reforçados (EQ não preenche cancelamentos); mude a posição da caixa ou do ouvinte.`);
+    if (c.room && c.room.wall > 0) { // 1º cancelamento da parede atrás da caixa: 343 / (4 × distância)
+      const f0 = wallDist(c.room.wall), hit = nulls.list.filter(n => Math.abs(Math.log2(n.f / f0)) < 1 / 4).sort((a, b) => Math.abs(Math.log2(a.f / f0)) - Math.abs(Math.log2(b.f / f0)))[0], d = String(c.room.wall).replace('.', ',');
+      add('info', 'wall', hit ? `O vale em ${fmtF(hit.f)} bate com a parede atrás da caixa` : `Parede atrás da caixa: nenhum vale perto de ${fmtF(f0)}`,
+        hit ? `Com a caixa a ${d} m da parede, o cancelamento é esperado perto de ${fmtF(f0)}. Encostar a caixa na parede sobe o vale; afastá-la, desce. Meça de novo para confirmar.` : `A ${d} m da parede, o cancelamento seria esperado ali e não apareceu nesta medição.`);
+    }
     // Ambiente
     if (c.room && c.room.V > 0 && q.rt) {
       const mid = q.rt.filter(b => b.f >= 250 && b.f <= 1000 && b.t20).map(b => b.t20);
@@ -940,10 +982,13 @@
     const rStrong = q.reflections && q.reflections.length ? Math.max(...q.reflections.map(r => r.db)) : null;
     crit.push({ name: 'Reflexão mais forte (relativa ao direto)', value: q.reflections ? (rStrong ?? -Infinity) : null, unit: 'dB', limit: `≤ ${c.reflDb}`, ok: q.reflections ? !(rStrong > c.reflDb) : null });
     crit.push({ name: 'Pico de entrada', value: q.peakIn !== undefined ? q.peakIn : null, unit: 'dBFS', limit: '−40 a −1', ok: q.peakIn !== undefined ? q.peakIn <= -1 && q.peakIn >= -40 : null });
+    if (c.minC50 > 0) { const v = q.rt ? c50Mid(q.rt) : null; crit.push({ name: 'Clareza C50 (500 Hz a 2 kHz)', value: v, unit: 'dB', limit: `≥ ${c.minC50}`, ok: v === null ? null : v >= c.minC50 }); }
     if (m.spatialStd) crit.push({ name: 'Desvio entre posições (mediana)', value: median(sl(m.spatialStd)), unit: 'dB', limit: `≤ ${c.maxSpatial}`, ok: median(sl(m.spatialStd)) <= c.maxSpatial });
     return { findings: F, weight: Float64Array.from(ws), noBoost: nulls.mark, nulls: nulls.list, score, rating, coverage: cov, components, criteria: crit };
   }
 
+  const wallDist = x => 343 / (4 * x); // distância (m) ↔ frequência (Hz) do 1º cancelamento da parede atrás da caixa
+  const c50Mid = rt => { const v = rt.filter(b => b.f >= 500 && b.f <= 2000 && Number.isFinite(b.c50)).map(b => b.c50); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   function roomModes(L, W, H, fMax = 300) {
     const out = [];
     for (const [d, n0] of [[L, 'C'], [W, 'L'], [H, 'A']]) if (d > 0) for (let n = 1; n * 171.5 / d <= fMax; n++) out.push({ f: n * 171.5 / d, dim: n0, n });
@@ -1117,7 +1162,7 @@
     const proc = (k, c) => {
       const w = ways[k];
       const secs = [...xoSections('HP', c.hp && c.hp.type, c.hp && c.hp.fc, fs), ...xoSections('LP', c.lp && c.lp.type, c.lp && c.lp.fc, fs),
-        ...(c.peq || []).filter(f => f.enabled !== false).map(f => biquad(f.type, f.fc, f.gain, f.q, fs))];
+        ...(c.peq || []).filter(f => f.enabled !== false).map(f => bq(f, fs))];
       const F = sectionsCx(secs, fs, grid), g = Math.pow(10, c.gain / 20) * c.pol, t = (w.pk / w.fs - ways[0].pk / ways[0].fs) + c.delay;
       const re = new Float64Array(NG), im = new Float64Array(NG);
       for (let i = 0; i < NG; i++) {
@@ -1234,7 +1279,7 @@
       const lo = k === 0 ? Math.max(uLo[0], guard ? guard.fc : 20) : Math.max(w.safeLo, cfg[k].hp ? cfg[k].hp.fc * 0.9 : 20), hi = Math.min(w.safeHi, cfg[k].lp ? cfg[k].lp.fc * 1.1 : 20000);
       if (hi / lo < 1.5) return;
       const r = autoEQ(meas, tgt, { fs, fLo: lo, fHi: hi, maxFilters: o.peqMax, maxBoost: o.maxBoost, overallBoost: o.maxBoost, maxCut: -12, flatness: 1,
-        allowNarrow: false, qCapLF: o.peqQCapLF || 2, varyQ: true, allowLS: false, allowHS: false, shelfMax: 6, restrictToCrossings: false, weight: w.weight, noBoost: findNulls(cxDb(w.re, w.im), grid).mark, boostFrom: k === 0 ? Math.max(grid[natLo], guard ? guard.fc * 1.25 : 0) : 0 }, grid);
+        allowNarrow: false, qCapLF: o.peqQCapLF || 2, qDef: o.qDef, qMax: o.limits && qTop(o.limits), varyQ: true, allowLS: false, allowHS: false, shelfMax: 6, restrictToCrossings: false, weight: w.weight, noBoost: findNulls(cxDb(w.re, w.im), grid).mark, boostFrom: k === 0 ? Math.max(grid[natLo], guard ? guard.fc * 1.25 : 0) : 0 }, grid);
       cfg[k].peq = r.filters;
     });
     // 4b) arredonda para valores digitáveis no processador antes do ajuste final de fase (a previsão usa os valores arredondados)
@@ -1319,7 +1364,7 @@
   }
   // Aplica um resultado a uma posição: cada via processada (sem o delay, que entra depois), no tempo relativo à via 1 daquela posição
   function applyWays(res, ws, fs, grid) {
-    return ws.map((w, k) => { const c = res.ways[k], F = sectionsCx([...xoSections('HP', c.hp && c.hp.type, c.hp && c.hp.fc, fs), ...xoSections('LP', c.lp && c.lp.type, c.lp && c.lp.fc, fs), ...c.peq.filter(f => f.enabled !== false).map(f => biquad(f.type, f.fc, f.gain, f.q, fs))], fs, grid);
+    return ws.map((w, k) => { const c = res.ways[k], F = sectionsCx([...xoSections('HP', c.hp && c.hp.type, c.hp && c.hp.fc, fs), ...xoSections('LP', c.lp && c.lp.type, c.lp && c.lp.fc, fs), ...c.peq.filter(f => f.enabled !== false).map(f => bq(f, fs))], fs, grid);
       const g = Math.pow(10, c.gain / 20), t = w.pk / w.fs - ws[0].pk / ws[0].fs, re = new Float64Array(grid.length), im = new Float64Array(grid.length);
       for (let i = 0; i < grid.length; i++) { const a = w.re[i] * F.re[i] - w.im[i] * F.im[i], b = w.re[i] * F.im[i] + w.im[i] * F.re[i], ph = -2 * Math.PI * grid[i] * t, cs = Math.cos(ph), sn = Math.sin(ph); re[i] = g * (a * cs - b * sn); im[i] = g * (a * sn + b * cs); }
       return { re, im }; });
@@ -1496,6 +1541,7 @@
   const sig3 = f => +f.toPrecision(3);
   const clampTo = (v, a, b) => Math.max(a, Math.min(b, v));
   const q2bw = q => 2 / Math.LN2 * Math.asinh(1 / (2 * q)), bw2q = bw => 1 / (2 * Math.sinh(Math.LN2 / 2 * bw));
+  const qTop = L => L.bwOct ? bw2q(L.bwMin) : L.qMax; // maior Q que o processador aceita
   const roundTo = (v, st) => +(Math.round(v / st) * st).toFixed(6);
   // arredonda para o que o processador aceita: frequência (3 dígitos ou o passo do perfil), ganho e Q (ou largura em oitavas)
   const quantizePeq = (fl, L) => fl.map(f => {
@@ -1583,7 +1629,7 @@
     res.ways.forEach((w, k) => {
       const id = `v${k + 1}`;
       for (const [kind, f] of [['HP', w.hp], ['LP', w.lp]]) if (f) { const c = camT(kind, f.type); L.push(`  ${id}_${kind.toLowerCase()}:`, '    type: BiquadCombo', '    parameters:', `      type: ${c.type}`, `      freq: ${f.fc.toFixed(1)}`, `      order: ${c.order}`); names[k].push(`${id}_${kind.toLowerCase()}`); }
-      w.peq.forEach((f, i) => { L.push(`  ${id}_peq${i + 1}:`, '    type: Biquad', '    parameters:', `      type: ${pt[f.type]}`, `      freq: ${f.fc.toFixed(1)}`, `      gain: ${f.gain.toFixed(2)}`, `      q: ${f.q.toFixed(3)}`); names[k].push(`${id}_peq${i + 1}`); });
+      w.peq.forEach((f, i) => { L.push(`  ${id}_peq${i + 1}:`, '    type: Biquad', '    parameters:', `      type: ${pt[f.type]}`, `      freq: ${f.fc.toFixed(1)}`, `      gain: ${f.gain.toFixed(2)}`, `      q: ${effQ(f).toFixed(3)}`); names[k].push(`${id}_peq${i + 1}`); });
       L.push(`  ${id}_gain:`, '    type: Gain', '    parameters:', `      gain: ${w.gain.toFixed(2)}`, `      inverted: ${w.pol < 0}`); names[k].push(`${id}_gain`);
       L.push(`  ${id}_delay:`, '    type: Delay', '    parameters:', `      delay: ${w.delayMs.toFixed(3)}`, '      unit: ms'); names[k].push(`${id}_delay`);
     });
@@ -1597,7 +1643,7 @@
   const apoType = { PK: 'PK', LS: 'LSC', HS: 'HSC' };
   function exportAPO(filters, preamp) {
     const lines = [`# TargetTune — Equalizer APO / Peace`, `Preamp: ${fmt(preamp, 1)} dB`];
-    filters.forEach((f, i) => lines.push(`Filter ${i + 1}: ${f.enabled === false ? 'OFF' : 'ON'} ${apoType[f.type]} Fc ${fmt(f.fc, 1)} Hz Gain ${fmt(f.gain, 1)} dB Q ${fmt(f.q, 2)}`));
+    filters.forEach((f, i) => lines.push(`Filter ${i + 1}: ${f.enabled === false ? 'OFF' : 'ON'} ${apoType[f.type]} Fc ${fmt(f.fc, 1)} Hz Gain ${fmt(f.gain, 1)} dB Q ${fmt(effQ(f), 2)}`));
     return lines.join('\n') + '\n';
   }
   function exportText(filters, info) {
@@ -1611,13 +1657,13 @@
   function exportCamilla(filters) {
     const t = { PK: 'Peaking', LS: 'Lowshelf', HS: 'Highshelf' };
     const L = ['filters:'];
-    filters.forEach((f, i) => L.push(`  autoeq_${i + 1}:`, `    type: Biquad`, `    parameters:`, `      type: ${t[f.type]}`, `      freq: ${fmt(f.fc, 1)}`, `      gain: ${fmt(f.gain, 2)}`, `      q: ${fmt(f.q, 3)}`));
+    filters.forEach((f, i) => L.push(`  autoeq_${i + 1}:`, `    type: Biquad`, `    parameters:`, `      type: ${t[f.type]}`, `      freq: ${fmt(f.fc, 1)}`, `      gain: ${fmt(f.gain, 2)}`, `      q: ${fmt(effQ(f), 3)}`));
     L.push('pipeline:', '  - type: Filter', '    channels: [0, 1]', '    names:'); filters.forEach((_, i) => L.push(`      - autoeq_${i + 1}`));
     return L.join('\n') + '\n';
   }
   function exportBiquads(filters, fs) { // convenção miniDSP: a1/a2 com sinal invertido
     const L = [`# coeficientes biquad @ ${fs} Hz (convenção miniDSP: a1, a2 negados)`];
-    filters.forEach((f, i) => { const c = biquad(f.type, f.fc, f.gain, f.q, fs);
+    filters.forEach((f, i) => { const c = bq(f, fs);
       L.push(`biquad${i + 1},`, `b0=${c.b0.toPrecision(16)},`, `b1=${c.b1.toPrecision(16)},`, `b2=${c.b2.toPrecision(16)},`, `a1=${(-c.a1).toPrecision(16)},`, `a2=${(-c.a2).toPrecision(16)}${i < filters.length - 1 ? ',' : ''}`); });
     return L.join('\n') + '\n';
   }
@@ -1949,6 +1995,7 @@
 
   const api = { parseSmaart, smaartToGrid, compareTraces, cohAlert, weightDb, splMeter, toneCheck, MULTI_WIN,tfPlan, tfReset, tfAdd, tfRead, bandPower, bandCenters, groupDelay, unwrapPhase, octaveIR, envelopeIR, peakDb, schroederDb, stiFromIR, averageTraces, timeShift, compareFilterResponse, quantizePeq, fdwLength, arrivalIndex, onsetIndex, smoothCx, binsToGridCx, positionReport, fft, nextPow2, logGrid, GRID, PPO, logSweep, pinkNoise, bandNoise, bandEdges, deconvolve, windowIR, powerToGrid, irToResponse,
     smooth, varFrac, resampleToGrid, parseFreqTable, parseCxTable, importCx, targetShape, autoLevel, harmLimit, fitTarget, biquad, filterDb, eqDb, autoEQ, maxQ, naturalLow, targetFloor, repeatGap, tailFalling,
+    effQ, bq, qTop, verifyEq, wallDist, c50Mid,
     exportAPO, exportText, exportCamilla, exportBiquads, exportResponse, fdwResponse, xoSections, sectionsCx, deembed, designCrossover, designMulti, cutWarnings, wayLevels, exportSmaart, makeFir, firDb, firWav, firTxt, firBin, FIR_TAPS, mergePositions, explainXover, cxDb, exportXoverText, exportXoverCamilla, PA2, PROCESSORS, exportProcXover, exportProcRoom, q2bw, bw2q, exportPA2Xover, exportPA2Room, analyzeSweep, assess, findNulls, findReflections, roomModes, median };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DSP = api;
 })(typeof window !== 'undefined' ? window : globalThis);
