@@ -42,6 +42,15 @@ Dois gráficos, um embaixo do outro, no mesmo eixo de frequência:
   - Têm fase: medições por sweep, capturas do ruído rosa feitas a partir desta versão e arquivos importados com coluna de fase. Arquivos só de magnitude e médias de posições não têm fase, e o gráfico diz isso em vez de inventar uma.
 - Abas do gráfico de baixo: Fase, Impulso, RTA, Espectrograma, Coerência, Comparar, Filtros e Qualidade. O botão **Como ler** explica a aba aberta e lista os atalhos.
 
+## Novidades da versão 1.38.0
+Nenhum cálculo mudou.
+- **Sala e Vias não misturam mais a medição ativa.** Antes, medir uma via trocava a medição usada no EQ de sala, e o desvio e o nível do alvo mudavam sozinhos. Agora cada modo guarda a sua.
+- **As vias não entram mais no gráfico nem na média da Sala.** Elas continuam na lista, com a caixa desligada. Para ver uma via na Sala, clique no nome dela. A *Média das marcadas* ignora as vias nos dois modos.
+- **Aviso quando o EQ é de outra medição.** Se você escolher uma medição diferente daquela em que o EQ foi calculado, o quadro *Desvio do alvo* diz isso.
+- **Trabalho não salvo aparece no topo**, com um ponto no botão *Salvar*. Se o navegador não conseguir guardar o rascunho automático (por falta de espaço, por exemplo), o app avisa, oferece *Salvar projeto* e pergunta antes de fechar.
+- **Só o passo da vez começa aberto.** Ao concluir um passo, o próximo que falta se abre. O app não fecha os que você abriu. O *Gerador de sinal* começa fechado.
+- Projetos salvos antes abrem normalmente.
+
 ## Novidades da versão 1.37.0
 Mudanças que vieram de comparar o app com o REW na mesma caixa, em três posições. A medição em si não mudou: os dois programas concordaram.
 - **Repetições que falham em parte da faixa agora reprovam a medição.** Antes, só a mediana contava, e uma varredura com defeito em 2 oitavas passava. Se as repetições diferirem em meia oitava seguida ou mais (fora do que já é ruído), aparece um erro, a nota cai e o critério *Maior faixa com repetições diferentes* fica reprovado.

@@ -49,7 +49,7 @@
   const posDone = p => xo.ways.filter(w => { const m = meas(idOf(w, p)); return m && m.cx; }).length, posFull = p => posDone(p) === xo.ways.length;
   const ctlOf = p => p ? (xo.ctl || {})[p] : xo.control, flatAll = () => res.multi ? res.multi.media : res.flatness;
   function load() { try { return JSON.parse(localStorage.getItem('aeqm.xo') || 'null'); } catch (e) { return null; } }
-  function save() { try { localStorage.setItem('aeqm.xo', JSON.stringify(xo)); } catch (e) { /* ignora */ } }
+  function save() { try { localStorage.setItem('aeqm.xo', JSON.stringify(xo)); A.draftOk('xo', true); } catch (e) { A.draftOk('xo', false); } }
   document.addEventListener('aeq-audio', () => { sessionId = 'S' + Date.now(); renderSetup(); });
 
   const proc = () => A.curProc(); // perfil do processador (null = genérico)
@@ -369,7 +369,7 @@
     if (busy) return; busy = true;
     try {
     const rec = await A.recordSweeps({ f1: 15, f2: 22000, out: 'lr', label: 'sistema completo' });
-    const m = A.processSweep({ ...rec, name: 'Sistema completo (verificação)' }); m.session = sessionId;
+    const m = A.processSweep({ ...rec, name: 'Sistema completo (verificação)' }); m.session = sessionId; m.xoSum = true;
     A.addMeasurement(m); xo.verifyId = m.id; save(); render(); A.redraw();
     } catch (e) { A.toast('Erro: ' + e.message, { err: true }); console.error(e); } finally { busy = false; }
   }
