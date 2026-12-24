@@ -37,7 +37,7 @@
       Object.defineProperty(ctx, p, { configurable: true, get() { return d.get.call(this); }, set(v) { d.set.call(this, ink(v)); } });
     }
   }
-  const menos = v => (v < 0 ? '−' : '') + Math.abs(v); // sinal de menos tipográfico
+  const menos = v => ((v < 0 ? '−' : '') + Math.abs(v)).replace('.', ','); // número na tela: menos tipográfico e vírgula
   // título dentro do gráfico com fundo, para não se misturar às curvas
   function chartTitle(ctx, text, x, y) {
     if (ctx.canvas.id === 'bottom') { const mx = ctx.canvas.clientWidth - x - 165, t0 = text; while (text.length > 12 && ctx.measureText(text).width > mx) text = t0.slice(0, text.length - 2).trimEnd() + '…'; } // à direita fica o seletor do gráfico
@@ -167,7 +167,8 @@
   const ic = name => `<svg class="ic" aria-hidden="true"><use href="#i-${name}"/></svg>`; // ícones do sprite em index.html
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const download = (name, data, type = 'text/plain') => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
-  const fmtHz = f => f >= 1000 ? (f / 1000).toFixed(f >= 10000 ? 1 : 2).replace(/\.?0+$/, '') + 'k' : f.toFixed(f < 100 ? 1 : 0);
+  // frequência na tela, com vírgula. Arquivo exportado que outro programa lê usa ponto: não passe por aqui.
+  const fmtHz = f => (f >= 1000 ? (f / 1000).toFixed(f >= 10000 ? 1 : 2).replace(/\.?0+$/, '') + 'k' : f.toFixed(f < 100 ? 1 : 0).replace(/\.0$/, '')).replace('.', ',');
   const smoothArg = v => v === 'var' ? 'var' : +v;
   const activeMeas = () => st.meas.find(m => m.id === st.active) || null;
 
@@ -214,8 +215,8 @@
     h += a.findings.map(f => `<div class="fd ${f.sev}"><b>${SEV[f.sev]} ${f.title}</b><small>${f.detail}</small></div>`).join('') || '<div class="fd info"><b>Nenhum problema encontrado</b></div>';
     if (q.rt && q.rt.length) {
       h += '<table class="mini"><tr><th>Oitava</th>' + q.rt.map(b => `<th>${b.f >= 1000 ? b.f / 1000 + 'k' : b.f}</th>`).join('') + '</tr>'
-        + '<tr><td>RT60 (s)</td>' + q.rt.map(b => `<td>${b.t20 ? b.t20.toFixed(2) : '—'}</td>`).join('') + '</tr>'
-        + '<tr><td>EDT (s)</td>' + q.rt.map(b => `<td>${b.edt ? b.edt.toFixed(2) : '—'}</td>`).join('') + '</tr>'
+        + '<tr><td>RT60 (s)</td>' + q.rt.map(b => `<td>${b.t20 ? b.t20.toFixed(2).replace('.', ',') : '—'}</td>`).join('') + '</tr>'
+        + '<tr><td>EDT (s)</td>' + q.rt.map(b => `<td>${b.edt ? b.edt.toFixed(2).replace('.', ',') : '—'}</td>`).join('') + '</tr>'
         + '<tr><td>C50 (dB)</td>' + q.rt.map(b => `<td>${isFinite(b.c50) ? b.c50.toFixed(0) : '—'}</td>`).join('') + '</tr></table>';
     }
     if (Number.isFinite(q.sti)) { const s = q.sti, nota = s >= 0.75 ? 'excelente' : s >= 0.6 ? 'boa' : s >= 0.45 ? 'razoável' : s >= 0.3 ? 'fraca' : 'ruim';
@@ -225,7 +226,7 @@
       const modes = D.roomModes(L, W, H, 300);
       h += `<div class="hint">Modos axiais até 300 Hz (C=comprimento, L=largura, A=altura): ${modes.map(md => `${md.f.toFixed(0)}${md.dim}${md.n}`).join(' · ')}</div>`;
       const mid = (q.rt || []).filter(b => b.f >= 250 && b.f <= 1000 && b.t20).map(b => b.t20);
-      if (L * W * H > 0 && mid.length) { const t = mid.reduce((x, y) => x + y) / mid.length; h += `<div class="hint">Volume ${(L * W * H).toFixed(1)} m³ · frequência de Schroeder ≈ ${Math.round(2000 * Math.sqrt(t / (L * W * H)))} Hz</div>`; }
+      if (L * W * H > 0 && mid.length) { const t = mid.reduce((x, y) => x + y) / mid.length; h += `<div class="hint">Volume ${(L * W * H).toFixed(1).replace('.', ',')} m³ · frequência de Schroeder ≈ ${Math.round(2000 * Math.sqrt(t / (L * W * H)))} Hz</div>`; }
     }
     P.innerHTML = h;
   }
@@ -327,13 +328,14 @@
     const eq = D.eqDb(st.filters, +val('eqFs'), G);
     const series = {};
     if (st.range) { ctx.fillStyle = '#3da9fc12'; ctx.fillRect(X(st.range[0]), PAD.t, X(st.range[1]) - X(st.range[0]), h - PAD.t - PAD.b); }
+    let temNulo = false, temFraca = false;
     if (m) { // trechos de baixa confiança (vermelho) e cancelamentos (roxo)
       const a = quality(m);
       for (let i = 0; i < G.length - 1; i++) {
         if (G[i] < 20 || G[i] > 20000) continue;
         const x0 = X(G[i]), x1 = X(G[i + 1]) + 0.5;
-        if (a.noBoost[i]) { ctx.fillStyle = '#a78bfa30'; ctx.fillRect(x0, PAD.t, x1 - x0, h - PAD.t - PAD.b); }
-        else if (a.weight[i] < 0.5) { ctx.fillStyle = `rgba(242,85,90,${0.28 * (1 - a.weight[i] / 0.5)})`; ctx.fillRect(x0, PAD.t, x1 - x0, h - PAD.t - PAD.b); }
+        if (a.noBoost[i]) { temNulo = true; ctx.fillStyle = '#a78bfa30'; ctx.fillRect(x0, PAD.t, x1 - x0, h - PAD.t - PAD.b); }
+        else if (a.weight[i] < 0.5) { temFraca = true; ctx.fillStyle = `rgba(242,85,90,${0.28 * (1 - a.weight[i] / 0.5)})`; ctx.fillRect(x0, PAD.t, x1 - x0, h - PAD.t - PAD.b); }
       }
     }
     const tol = Math.max(0, num('tTol')); // faixa de tolerância em volta do alvo
@@ -367,11 +369,11 @@
           ctx.strokeStyle = `rgba(${liveRgb()},${c.toFixed(2)})`; ctx.beginPath(); ctx.moveTo(X(G[i - 1]), Y(L.tf[i - 1])); ctx.lineTo(X(G[i]), Y(L.tf[i])); ctx.stroke(); }
       }
       let cm = 0, n = 0; if (L.coh) G.forEach((f, i) => { if (f > 100 && f < 10000) { cm += L.coh[i]; n++; } });
-      const blink = Math.floor(performance.now() / 600) % 2, txt = `● TEMPO REAL · ${srcName(L.kind)}${!L.hasRef ? ' · sem referência: só RTA e espectrograma' : L.lag !== null && st.audio ? ` · atraso ${(L.lag / st.audio.fs * 1000).toFixed(2)} ms${val('dlyTrack') ? ' (seguindo)' : ''}` : ' · procurando atraso…'}${n ? ` · coerência média ${(cm / n).toFixed(2)}` : ''}${L.quiet > 0.1 ? ` · ${Math.round(L.quiet * 100)}% da faixa sem sinal agora` : ''}`;
+      const blink = Math.floor(performance.now() / 600) % 2, txt = `● TEMPO REAL · ${srcName(L.kind)}${!L.hasRef ? ' · sem referência: só RTA e espectrograma' : L.lag !== null && st.audio ? ` · atraso ${(L.lag / st.audio.fs * 1000).toFixed(2).replace('.', ',')} ms${val('dlyTrack') ? ' (seguindo)' : ''}` : ' · procurando atraso…'}${n ? ` · coerência média ${(cm / n).toFixed(2).replace('.', ',')}` : ''}${L.quiet > 0.1 ? ` · ${Math.round(L.quiet * 100)}% da faixa sem sinal agora` : ''}`;
       ctx.font = 'bold 12px ' + FONT; const tw = ctx.measureText(txt).width + 14, ly = h - PAD.b - 24; // embaixo: em cima ficam a legenda e a coerência
       ctx.fillStyle = '#16181de6'; ctx.fillRect(PAD.l + 6, ly, tw, 20); ctx.fillStyle = blink ? '#f25f5c' : '#ff8a87'; ctx.textAlign = 'left'; ctx.fillText(txt, PAD.l + 13, ly + 14);
     }
-    $('emptyTop').hidden = !!(m || st.live);
+    $('emptyTop').hidden = !!(m || st.live); bandKey(temNulo, temFraca, !!st.range && !!m);
     const sw = $('legend').querySelector('[data-k="meas"] + i'); if (sw) sw.style.setProperty('--c', ink(m ? m.color : COLORS[0]));
     lastTop = { X, Y, series, w, h }; renderNames(m); placeLock();
   }
@@ -497,7 +499,7 @@
       const Y = isDb ? v => 34 + Math.min(1, v / FLOOR) * (h - 54) : v => h / 2 - v * (h / 2 - 34);
       const span = t1 - t0, stepT = [0.5, 1, 2, 5, 10, 20, 50, 100, 200].find(v => span / v <= 12) || 500;
       ctx.strokeStyle = C.grid; ctx.lineWidth = 1; ctx.textAlign = 'center'; ctx.fillStyle = C.axis;
-      for (let t = Math.ceil(t0 / stepT) * stepT; t <= t1; t += stepT) { ctx.beginPath(); ctx.moveTo(X(t), 34); ctx.lineTo(X(t), h - 20); ctx.stroke(); ctx.fillText(+t.toFixed(1) + ' ms', X(t), h - 6); }
+      for (let t = Math.ceil(t0 / stepT) * stepT; t <= t1; t += stepT) { ctx.beginPath(); ctx.moveTo(X(t), 34); ctx.lineTo(X(t), h - 20); ctx.stroke(); ctx.fillText(menos(+t.toFixed(1)) + ' ms', X(t), h - 6); }
       if (isDb) { ctx.textAlign = 'right'; for (let v = 0; v >= FLOOR; v -= 10) { ctx.beginPath(); ctx.moveTo(PAD.l, Y(v)); ctx.lineTo(w - PAD.r, Y(v)); ctx.stroke(); ctx.fillText(menos(v) + (v ? '' : ' dB'), PAD.l - 6, Y(v) + 4); } }
       else { ctx.beginPath(); ctx.moveTo(PAD.l, h / 2); ctx.lineTo(w - PAD.r, h / 2); ctx.stroke(); }
       ctx.save(); ctx.beginPath(); ctx.rect(PAD.l, 0, w - PAD.l - PAD.r, h); ctx.clip();
@@ -520,7 +522,7 @@
         const t = ref.delayMs + r.ms; if (t < t0 || t > t1) continue;
         ctx.strokeStyle = r.db > num('cRefl') ? '#f5a52499' : '#5b647599'; ctx.setLineDash([2, 4]);
         ctx.beginPath(); ctx.moveTo(X(t), h / 2 - 20); ctx.lineTo(X(t), h - 22); ctx.stroke(); ctx.setLineDash([]);
-        ctx.fillStyle = ctx.strokeStyle; ctx.textAlign = 'left'; ctx.fillText(`reflexão +${r.ms.toFixed(1)} ms ${r.db.toFixed(0)} dB`, X(t) + 3, h - 26);
+        ctx.fillStyle = ctx.strokeStyle; ctx.textAlign = 'left'; ctx.fillText(`reflexão +${r.ms.toFixed(1).replace('.', ',')} ms ${r.db.toFixed(0).replace('.', ',')} dB`, X(t) + 3, h - 26);
       }
       // marcação do delay de cada medição: linha no pico + rótulo com o valor e a diferença para a medição ativa
       const sorted = [...list].sort((p, q) => p.delayMs - q.delayMs); let lastX = -1e9, row = 0;
@@ -528,7 +530,7 @@
         const px = X(x.delayMs); row = px - lastX < 150 ? row + 1 : 0; lastX = px;
         ctx.strokeStyle = x.color; ctx.lineWidth = x === ref ? 2 : 1.2; ctx.setLineDash(x === ref ? [] : [5, 3]);
         ctx.beginPath(); ctx.moveTo(px, 46 + row * 14); ctx.lineTo(px, h - 20); ctx.stroke(); ctx.setLineDash([]);
-        const d = x.delayMs - ref.delayMs, lab = x === ref ? `${x.delayMs.toFixed(2)} ms (ativa)` : `${x.delayMs.toFixed(2)} ms · ${d >= 0 ? '+' : ''}${d.toFixed(2)} ms (${(d * 34.3).toFixed(1)} cm)`;
+        const d = x.delayMs - ref.delayMs, lab = x === ref ? `${x.delayMs.toFixed(2).replace('.', ',')} ms (ativa)` : `${x.delayMs.toFixed(2).replace('.', ',')} ms · ${d >= 0 ? '+' : ''}${d.toFixed(2).replace('.', ',')} ms (${(d * 34.3).toFixed(1).replace('.', ',')} cm)`;
         ctx.font = (x === ref ? 'bold ' : '') + '11px ' + FONT; const tw = ctx.measureText(lab).width + 8;
         const lx = Math.min(w - PAD.r - tw, px + 3); ctx.fillStyle = '#16181de6'; ctx.fillRect(lx, 46 + row * 14 - 10, tw, 13);
         ctx.fillStyle = x.color; ctx.textAlign = 'left'; ctx.fillText(lab, lx + 4, 46 + row * 14);
@@ -571,7 +573,7 @@
           fc.forEach(f => { const i = gi(f), x0 = X(f / hw) + 0.5, bw = Math.max(1, X(f * hw) - X(f / hw) - 1), y = Y(L.rta[i]); ctx.fillStyle = COLORS[1] + 'bb'; ctx.fillRect(x0, y, bw, base - y);
             if (val('rtaPeak')) { ctx.fillStyle = C.eq; ctx.fillRect(x0, Y(L.rtaPk[i]) - 1, bw, 2); } }); }
         ctx.restore();
-        lowRead = i => `RTA ${L.rta[i].toFixed(1)} dBFS` + (val('rtaPeak') ? ` · pico ${L.rtaPk[i].toFixed(1)}` : '');
+        lowRead = i => `RTA ${L.rta[i].toFixed(1).replace('.', ',')} dBFS` + (val('rtaPeak') ? ` · pico ${L.rtaPk[i].toFixed(1).replace('.', ',')}` : '');
       } else { ctx.fillStyle = C.axis; ctx.textAlign = 'center'; ctx.fillText('RTA do microfone (dBFS): ligue o tempo real (passo 2).', w / 2, h / 2); }
       return;
     }
@@ -590,7 +592,7 @@
     for (const v of tot) { mn = Math.min(mn, v); mx = Math.max(mx, v); }
     const { X, Y } = freqAxes(ctx, w, h, Math.floor(mn / 3) * 3 - 3, Math.ceil(mx / 3) * 3 + 3, 3);
     curves.forEach((c, i) => curve(ctx, X, Y, c, COLORS[i % COLORS.length] + 'aa', 1));
-    curve(ctx, X, Y, tot, C.eq, 2); lowRead = i => `EQ ${tot[i] >= 0 ? '+' : ''}${tot[i].toFixed(1)} dB`;
+    curve(ctx, X, Y, tot, C.eq, 2); lowRead = i => `EQ ${tot[i] >= 0 ? '+' : ''}${tot[i].toFixed(1).replace('.', ',')} dB`;
   }
   let lowRead = null; // valor do gráfico de baixo no índice i da grade, para a leitura do cursor
   const gi = f => Math.min(G.length - 1, Math.max(0, Math.round(Math.log2(f / G[0]) * D.PPO)));
@@ -616,7 +618,7 @@
     ctx.font = '11px ' + FONT; ctx.textAlign = 'left'; ctx.fillStyle = C.axis;
     if (ref) chartTitle(ctx, `Diferença para "${ref.name}" (linha do zero)`, PAD.l + 4, 16);
     if (!rows.length) { ctx.textAlign = 'center'; ctx.fillStyle = C.axis; ctx.fillText(ref ? 'Marque outra medição na lista ou ligue o tempo real para comparar.' : 'Escolha a medição de referência no canto deste gráfico (ou tecle Q para usar a ativa).', w / 2, h / 2); }
-    lowRead = i => rows.slice(-3).filter(r => isFinite(r[1][i])).map(r => `Δ ${r[0]} ${r[1][i] >= 0 ? '+' : ''}${r[1][i].toFixed(1)} dB`).join(' · ');
+    lowRead = i => rows.slice(-3).filter(r => isFinite(r[1][i])).map(r => `Δ ${r[0]} ${r[1][i] >= 0 ? '+' : ''}${r[1][i].toFixed(1).replace('.', ',')} dB`).join(' · ');
   }
   // Espectrograma: uma linha por atualização, a mais nova em cima
   const SG = { W: 480, H: 220 }; SG.ix = Array.from({ length: SG.W }, (_, i) => gi(20 * Math.pow(1000, (i + 0.5) / SG.W)));
@@ -635,11 +637,17 @@
     ctx.imageSmoothingEnabled = false; ctx.drawImage(L.sg, PAD.l, PAD.t, w - PAD.l - PAD.r, h - PAD.t - PAD.b);
     ctx.strokeStyle = 'rgba(255,255,255,0.14)'; for (const f of [50, 100, 200, 500, 1000, 2000, 5000, 10000]) { ctx.beginPath(); ctx.moveTo(X(f), PAD.t); ctx.lineTo(X(f), h - PAD.b); ctx.stroke(); }
     ctx.font = '11px ' + FONT; ctx.textAlign = 'left'; ctx.fillStyle = C.axis; chartTitle(ctx, 'Do preto (50 dB abaixo) ao amarelo-claro (mais forte)', PAD.l + 4, 22);
-    lowRead = i => `agora ${L.rtaNow[i].toFixed(1)} dBFS`;
+    lowRead = i => `agora ${L.rtaNow[i].toFixed(1).replace('.', ',')} dBFS`;
   }
   const redraw = () => { drawTop(); drawBottom(); updateKPIs(); renderQuality(); if (window.XO && st.mode === 'xover') window.XO.render(); };
 
   // ---------------- Legenda, leitura do cursor, zoom ----------------
+  // Nome das faixas coloridas do gráfico de cima: só as que estão na tela
+  function bandKey(nulo, fraca, faixa) {
+    const el = $('bandKey'), key = [nulo, fraca, faixa, isLight()].join(); if (el.dataset.key === key) return; el.dataset.key = key;
+    el.innerHTML = [[nulo, 'nulo', 'Cancelamento: não reforçar'], [fraca, 'fraca', 'Baixa confiança'], [faixa, 'faixa', 'Faixa do Auto-EQ']].filter(x => x[0]).map(([, c, t]) => `<span><i class="${c}"></i>${t}</span>`).join('');
+    el.hidden = !(nulo || fraca || faixa);
+  }
   function buildLegend() {
     const m = activeMeas(), items = [['meas', 'Medição', m ? m.color : COLORS[0]], ['target', 'Alvo', C.target, 'dash'], ['eq', 'EQ', C.eq], ['pred', 'Prevista', C.pred, 'dashl'], ['coh', 'Coerência', C.coh, 'dot']];
     $('legend').innerHTML = items.map(([k, n, c, dash]) => `<label><input type="checkbox" data-k="${k}" ${st.show[k] ? 'checked' : ''}><i class="${dash || ''}" style="--c:${ink(c)}"></i>${n}</label>`).join('');
@@ -707,7 +715,7 @@
     const eq = D.eqDb(fl, +val('eqFs'), G), sm = x => D.smooth(x.db, 24, G);
     const r = D.compareFilterResponse(sm(off), sm(on), eq, G, 30, 16000), good = r.ok;
     out.innerHTML = `<div class="fd ${good ? 'info' : 'warn'}"><b>${good ? '✓ O processador aplica os filtros como o app prevê' : '⚠ O processador não bate com a previsão'}</b><small>
-      Diferença (ligado − desligado − previsto), ${fmtHz(r.range[0])}–${fmtHz(r.range[1])} Hz, suavização 1/24 oit: RMS ${r.rms.toFixed(2)} dB (tolerância 0,25), maior ${r.max >= 0 ? '+' : ''}${r.max.toFixed(2)} dB em ${fmtHz(r.fMax)} Hz (tolerância 0,5). Deslocamento de nível descontado: ${r.offset >= 0 ? '+' : ''}${r.offset.toFixed(2)} dB.
+      Diferença (ligado − desligado − previsto), ${fmtHz(r.range[0])}–${fmtHz(r.range[1])} Hz, suavização 1/24 oit: RMS ${r.rms.toFixed(2).replace('.', ',')} dB (tolerância 0,25), maior ${r.max >= 0 ? '+' : ''}${r.max.toFixed(2).replace('.', ',')} dB em ${fmtHz(r.fMax)} Hz (tolerância 0,5). Deslocamento de nível descontado: ${r.offset >= 0 ? '+' : ''}${r.offset.toFixed(2).replace('.', ',')} dB.
       ${good ? '' : 'Confira se os valores digitados são os da tabela, se o EQ certo foi ligado e se nada mais mudou entre as duas medições (ganho, crossover, limitador). Se bater fora disso, o processador implementa o filtro de outro jeito: anote a diferença e use a medição, não a previsão.'}
       ${off.source !== 'mic' || on.source !== 'mic' ? '<br>Atenção: uma das medições não é um sweep feito no app.' : ''}</small></div>`;
   }
@@ -718,7 +726,7 @@
     L.innerHTML = '';
     for (const m of st.meas) {
       const d = document.createElement('div'), bad = cohOf(m), on = m.id === st.active; d.className = 'item' + (on ? ' active' : ''); d.dataset.mid = m.id; if (bad) d.title = `Coerência baixa: ${cohBands(bad)}. ${COH_CAUSE[bad.cause]}`;
-      d.innerHTML = `<input type="checkbox" data-a="ver" ${shown(m) ? 'checked' : ''} ${foraDaSala(m) ? 'disabled' : ''}><input type="color" class="sw" data-a="cor" value="${m.color}"><button type="button" class="nm" data-a="ativa" aria-pressed="${on}">${bad ? '<svg class="gl gl-warn" role="img" aria-label="Coerência baixa:"><use href="#i-alert"/></svg>' : ''}<span></span></button><button type="button" class="det${m.note ? ' has' : ''}" data-a="det" aria-expanded="${st.det === m.id}">${ic('info')}</button><button type="button" data-a="ren">✎</button><button type="button" data-a="del">✕</button>`;
+      d.innerHTML = `<input type="checkbox" data-a="ver" ${shown(m) ? 'checked' : ''} ${foraDaSala(m) ? 'disabled' : ''}><input type="color" class="sw" data-a="cor" value="${m.color}"><button type="button" class="nm" data-a="ativa" aria-pressed="${on}">${bad ? '<svg class="gl gl-warn" role="img" aria-label="Coerência baixa:"><use href="#i-alert"/></svg>' : ''}<span></span></button><button type="button" class="det${m.note ? ' has' : ''}" data-a="det" aria-expanded="${st.det === m.id}">${ic('info')}</button><button type="button" data-a="ren">${ic('edit')}</button><button type="button" data-a="del">✕</button>`;
       const [cb, cor, name, det, ren, del] = d.children, dica = (e, t, curta) => { e.setAttribute('aria-label', t); e.title = curta; };
       name.querySelector('span').textContent = rowName(m); name.title = m.name + (on ? ' (ativa)' : ': clique para tornar ativa') + (m.note ? '\n' + m.note : '');
       dica(cb, `Mostrar "${m.name}" e incluir na média`, 'mostrar / incluir na média'); if (foraDaSala(m)) dica(cb, `"${m.name}" é uma via: não entra no gráfico nem na média da sala`, 'Via: só aparece no modo Vias. Para ver aqui, clique no nome'); dica(cor, `Cor da curva "${m.name}"`, 'cor da curva'); dica(ren, `Renomear "${m.name}"`, 'renomear'); dica(del, `Excluir "${m.name}"`, 'excluir');
@@ -923,11 +931,11 @@
       if (n.peak < -110 && sig.peak < -110) add('err', 'Microfone sem sinal', 'Nada chega à entrada. Confira o cabo, o canal do microfone, o +48V ligado na UMC22 e o ganho da entrada.');
       else if (r.snr < 10) add('err', 'O som não chega ao microfone', `O sweep ficou só ${r.snr.toFixed(0)} dB acima do silêncio. Confira a placa e o canal de saída, mutes no DSP, amplificador ligado e volume.`);
       else {
-        if (sig.peak > -1) add('err', 'Saturação (clipping)', `Pico de ${sig.peak.toFixed(1)} dBFS. Baixe o ganho do microfone na placa ou o nível de saída.`);
-        else if (sig.peak > -6) add('warn', 'Nível alto', `Pico de ${sig.peak.toFixed(1)} dBFS, pouca folga. Ideal entre -20 e -6 dBFS.`);
-        else if (sig.peak < -40) add('err', 'Nível muito baixo', `Pico de ${sig.peak.toFixed(1)} dBFS. Suba o nível de saída, o amplificador ou o ganho do microfone.`);
-        else if (sig.peak < -20) add('warn', 'Nível baixo', `Pico de ${sig.peak.toFixed(1)} dBFS. Ideal entre -20 e -6 dBFS.`);
-        else add('ok', 'Nível de entrada bom', `Pico de ${sig.peak.toFixed(1)} dBFS (ideal entre -20 e -6).`);
+        if (sig.peak > -1) add('err', 'Saturação (clipping)', `Pico de ${sig.peak.toFixed(1).replace('.', ',')} dBFS. Baixe o ganho do microfone na placa ou o nível de saída.`);
+        else if (sig.peak > -6) add('warn', 'Nível alto', `Pico de ${sig.peak.toFixed(1).replace('.', ',')} dBFS, pouca folga. Ideal entre -20 e -6 dBFS.`);
+        else if (sig.peak < -40) add('err', 'Nível muito baixo', `Pico de ${sig.peak.toFixed(1).replace('.', ',')} dBFS. Suba o nível de saída, o amplificador ou o ganho do microfone.`);
+        else if (sig.peak < -20) add('warn', 'Nível baixo', `Pico de ${sig.peak.toFixed(1).replace('.', ',')} dBFS. Ideal entre -20 e -6 dBFS.`);
+        else add('ok', 'Nível de entrada bom', `Pico de ${sig.peak.toFixed(1).replace('.', ',')} dBFS (ideal entre -20 e -6).`);
         if (r.snr < 30) add('err', 'Ruído de fundo alto', `Sinal só ${r.snr.toFixed(0)} dB acima do ruído. Faça silêncio, desligue ventiladores e ar-condicionado ou suba o nível.`);
         else if (r.snr < 45) add('warn', 'Relação sinal/ruído razoável', `${r.snr.toFixed(0)} dB. Use um sweep mais longo ou mais repetições para compensar.`);
         else add('ok', 'Relação sinal/ruído boa', `${r.snr.toFixed(0)} dB acima do ruído de fundo.`);
@@ -946,10 +954,10 @@
     if (!r) { el.innerHTML = ''; return; }
     const ic = { ok: '✓', warn: '⚠', err: '✖', info: 'ℹ' }, cls = { ok: 'info', warn: 'warn', err: 'err', info: 'info' };
     const bar = (v, lo, hi) => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
-    let h = `<div class="lvl full"><div class="lvlrow"><span>Pico</span><i><b style="width:${bar(r.peak, -60, 0)}%;background:${r.peak > -1 ? 'var(--bad)' : r.peak > -6 || r.peak < -20 ? 'var(--warn)' : 'var(--ok)'}"></b><u style="left:${bar(-20, -60, 0)}%;width:${bar(-6, -60, 0) - bar(-20, -60, 0)}%"></u></i><em>${r.peak.toFixed(1)} dBFS</em></div>
+    let h = `<div class="lvl full"><div class="lvlrow"><span>Pico</span><i><b style="width:${bar(r.peak, -60, 0)}%;background:${r.peak > -1 ? 'var(--bad)' : r.peak > -6 || r.peak < -20 ? 'var(--warn)' : 'var(--ok)'}"></b><u style="left:${bar(-20, -60, 0)}%;width:${bar(-6, -60, 0) - bar(-20, -60, 0)}%"></u></i><em>${r.peak.toFixed(1).replace('.', ',')} dBFS</em></div>
       <div class="lvlrow"><span>Ruído</span><i><b style="width:${bar(r.noise, -120, 0)}%;background:#8d96a7"></b></i><em>${r.noise.toFixed(0)} dBFS</em></div>
       <div class="lvlrow"><span>S/R</span><i><b style="width:${bar(r.snr, 0, 90)}%;background:${r.snr < 30 ? 'var(--bad)' : r.snr < 45 ? 'var(--warn)' : 'var(--ok)'}"></b></i><em>${r.snr.toFixed(0)} dB</em></div>
-      ${r.ref !== null ? `<div class="lvlrow"><span>Loop</span><i><b style="width:${bar(r.ref, -60, 0)}%;background:#3da9fc"></b></i><em>${r.ref.toFixed(1)} dBFS</em></div>` : ''}</div>`;
+      ${r.ref !== null ? `<div class="lvlrow"><span>Loop</span><i><b style="width:${bar(r.ref, -60, 0)}%;background:#3da9fc"></b></i><em>${r.ref.toFixed(1).replace('.', ',')} dBFS</em></div>` : ''}</div>`;
     h += r.items.map(i => `<div class="fd ${cls[i.sev]}"><b>${ic[i.sev]} ${i.title}</b><small>${i.detail}</small></div>`).join('');
     if (r.suggest) h += `<button class="full" data-apply>${r.suggest > 0 ? 'Subir' : 'Baixar'} o nível do app em ${Math.abs(r.suggest)} dB (de ${r.out} para ${Math.max(-40, Math.min(0, r.out + r.suggest))} dB)</button>`;
     el.innerHTML = h;
@@ -1068,7 +1076,7 @@
     return c.run < -50 ? ['err', 'Sem sinal no loopback. Confira o cabo e o canal.'] : ['warn', `Baixa: ${n} dBFS. Suba o ganho da entrada de referência.`];
   }
   const VU_ICO = { ok: ['check', 'ok'], warn: ['alert', 'warn'], err: ['error', 'err'], info: ['info', 'info'] };
-  const db1 = v => v.toFixed(1).replace('-', '−');
+  const db1 = v => v.toFixed(1).replace('-', '−').replace('.', ',');
   // escreve só quando muda e sem trocar nós: o MutationObserver da acessibilidade não precisa rodar a cada quadro
   const putText = (el, t) => { if (!el.firstChild) el.append(t); else if (el.firstChild.nodeValue !== t) el.firstChild.nodeValue = t; };
   const putAttr = (el, n, v) => { if (el.getAttribute(n) !== v) el.setAttribute(n, v); };
@@ -1103,7 +1111,7 @@
     const a = st.audio; if (!a) { $('inMeter').style.width = '0'; return; }
     const p = Math.max(0, Math.min(1, (a.peakHold + 60) / 60));
     const b = $('inMeter'); b.style.width = (p * 100) + '%'; b.style.background = a.peakHold > -1 ? 'var(--bad)' : a.peakHold > -6 ? 'var(--warn)' : 'var(--ok)';
-    putText($('inPeak'), `Pico de entrada: ${a.peakHold.toFixed(1)} dBFS` + (a.peakHold > -1 ? ' — CLIPANDO, reduza o nível' : ''));
+    putText($('inPeak'), `Pico de entrada: ${a.peakHold.toFixed(1).replace('.', ',')} dBFS` + (a.peakHold > -1 ? ' — CLIPANDO, reduza o nível' : ''));
     requestAnimationFrame(meterLoop);
   }
   // ---------------- Medidor de SPL (nível sonoro) ----------------
@@ -1205,7 +1213,7 @@
     const m = processSweep({ ...await recordSweeps({ out: AP.outCh }), name: val('mName') });
     m.dspState = val('dspState'); m.mic = MICS[val('micSel')] || ''; addMeasurement(m); bumpName(); showDelay(m.delayMs, undefined, 'Atraso do último sweep');
     const qa = quality(m);
-    setStatus(`Medição pronta · qualidade ${qa.score}/100 · atraso ${m.delayMs.toFixed(1)} ms · pico ${m.q.peakIn.toFixed(1)} dBFS`);
+    setStatus(`Medição pronta · qualidade ${qa.score}/100 · atraso ${m.delayMs.toFixed(1).replace('.', ',')} ms · pico ${m.q.peakIn.toFixed(1).replace('.', ',')} dBFS`);
     if (qa.score < 50) st.lower = 'q'; syncTabs(); drawBottom();
   }
   function bumpName() { const n = $('mName'); const m = n.value.match(/^(.*?)(\d+)$/); if (m) n.value = m[1] + (+m[2] + 1); }
@@ -1245,7 +1253,7 @@
     $('btnPink').innerHTML = liveLabel(true); $('btnPink').className = 'stop full pn-only'; $('btnCapture').style.display = hasRef ? '' : 'none'; syncLiveUi();
     if (!hasRef) { if (!['rta', 'sg'].includes(st.lower)) { st.lower = 'rta'; syncTabs(); } }
     else if (st.lower === 'ir' || st.lower === 'q' || st.lower === 'eq') { st.lower = 'ph'; syncTabs(); }
-    setStatus(!hasRef ? 'Tempo real: só RTA e espectrograma (sem referência)' : L.lag === null ? 'Tempo real: procurando atraso…' : `Tempo real · atraso ${(L.lag / a.fs * 1000).toFixed(2)} ms (fixo)`);
+    setStatus(!hasRef ? 'Tempo real: só RTA e espectrograma (sem referência)' : L.lag === null ? 'Tempo real: procurando atraso…' : `Tempo real · atraso ${(L.lag / a.fs * 1000).toFixed(2).replace('.', ',')} ms (fixo)`);
     L.timer = setInterval(liveTick, 120);
   }
   function stopLive() {
@@ -1272,7 +1280,7 @@
   function showDelay(ms, conf, how) {
     $('dlyMs').value = ms.toFixed(2);
     const ext = st.audio && st.audio.extRef;
-    $('dlyInfo').textContent = `${how}: ${ms.toFixed(2)} ms` + (ext ? ` ≈ ${(ms * 0.343).toFixed(2)} m até o microfone` : ' (inclui a latência da placa: compare entre caixas, a diferença é o que vale)')
+    $('dlyInfo').textContent = `${how}: ${ms.toFixed(2).replace('.', ',')} ms` + (ext ? ` ≈ ${(ms * 0.343).toFixed(2).replace('.', ',')} m até o microfone` : ' (inclui a latência da placa: compare entre caixas, a diferença é o que vale)')
       + (conf === undefined ? '' : conf < 8 ? ' · ⚠ pico fraco: aumente o nível ou reduza o ruído e tente de novo' : ' · pico claro');
   }
   const manualLag = () => { const v = $('dlyMs').value; return v === '' || !st.audio ? null : Math.max(0, Math.round(+v * st.audio.fs / 1000)); };
@@ -1293,17 +1301,17 @@
       const r = findDelay(a); if (src) src.stop();
       if (a.extRef) { let p = 0; for (let i = 0; i < 4096; i++) p = Math.max(p, Math.abs(a.ref[(a.w - 1 - i) & (a.RING - 1)])); if (p < 0.003) throw new Error('sem sinal no loopback. Confira o cabo ou use a referência interna.'); }
       const ms = r.lag / a.fs * 1000;
-      if (r.conf < 8) { $('dlyInfo').textContent = `⚠ Pico fraco (resultado ${ms.toFixed(2)} ms não aplicado): aumente o nível, faça silêncio ou confira se o som chega ao microfone, e tente de novo.`; setStatus('Delay finder: resultado pouco confiável, não aplicado'); return; }
+      if (r.conf < 8) { $('dlyInfo').textContent = `⚠ Pico fraco (resultado ${ms.toFixed(2).replace('.', ',')} ms não aplicado): aumente o nível, faça silêncio ou confira se o som chega ao microfone, e tente de novo.`; setStatus('Delay finder: resultado pouco confiável, não aplicado'); return; }
       showDelay(ms, r.conf, 'Delay finder');
       if (st.live) { st.live.lag = r.lag; resetLive(); }
-      setStatus(`Atraso encontrado: ${ms.toFixed(2)} ms` + (r.conf < 8 ? ' (pouco confiável)' : ''));
+      setStatus(`Atraso encontrado: ${ms.toFixed(2).replace('.', ',')} ms` + (r.conf < 8 ? ' (pouco confiável)' : ''));
     } catch (e) { toast('Delay finder: ' + e.message, { err: true }); }
     $('btnFind').disabled = !st.audio;
   }
   function resetLive() { const L = st.live; if (!L) return; L.n = 0; L.bands.forEach(D.tfReset); L.w = st.audio ? st.audio.w : 0; }
   function setLag(lag, how) { // muda o atraso com o tempo real ligado e recomeça a média
     const L = st.live, a = st.audio; if (!L || !a) return; L.lag = Math.max(0, lag); const ms = L.lag / a.fs * 1000;
-    $('dlyMs').value = ms.toFixed(2); putText($('dlyInfo'), `${how}: ${ms.toFixed(2)} ms (${L.lag} amostras)`); resetLive();
+    $('dlyMs').value = ms.toFixed(2); putText($('dlyInfo'), `${how}: ${ms.toFixed(2).replace('.', ',')} ms (${L.lag} amostras)`); resetLive();
   }
   // Seguir o atraso: mede de novo a cada 1 s e só muda quando duas medidas seguidas concordam (±2 amostras) e fogem da atual
   function trackDelay(a, L) {
@@ -1315,7 +1323,7 @@
     const a = st.audio, L = st.live; if (!a || !L) return;
     if (performance.now() - L.t0 < (L.hasRef ? 2000 : 700)) return; // enche o buffer e espera a entrada gradual do sinal
     if (L.hasRef && L.lag === null) {
-      const r = findDelay(a); L.lag = r.lag; showDelay(r.lag / a.fs * 1000, r.conf, 'Atraso automático'); setStatus(`Tempo real · atraso ${(L.lag / a.fs * 1000).toFixed(2)} ms · ${L.mode === 'mtw' ? 'janela múltipla' : 'FFT ' + (1 << +L.mode)}`);
+      const r = findDelay(a); L.lag = r.lag; showDelay(r.lag / a.fs * 1000, r.conf, 'Atraso automático'); setStatus(`Tempo real · atraso ${(L.lag / a.fs * 1000).toFixed(2).replace('.', ',')} ms · ${L.mode === 'mtw' ? 'janela múltipla' : 'FFT ' + (1 << +L.mode)}`);
     }
     if (L.hasRef && val('dlyTrack')) trackDelay(a, L);
     const end = a.w, novo = (end - L.w + a.RING) & (a.RING - 1); if (!novo && L.n) return; L.w = end; L.n++;
@@ -1435,9 +1443,9 @@
     const nBom = rep.filter(r => r.delta < -0.5).length, nIgual = rep.length - nBom - bad.length;
     P.innerHTML = `<details class="posrep" ${aberto ? 'open' : ''}><summary>Efeito por posição: ${[nBom && `melhora em ${nBom}`, nIgual && `muda pouco em ${nIgual}`, bad.length && `<b style="color:var(--bad)">piora em ${bad.length}</b>`].filter(Boolean).join(' · ')}</summary><section><div class="hint"><b>Efeito previsto por posição</b> do EQ calculado para "${m.name}" (erro RMS em relação ao alvo, ${fmtHz(st.range[0])}–${fmtHz(st.range[1])} Hz, descontado o nível de cada posição; é previsão, não medição)</div>
       <table style="width:auto"><thead><tr><th style="text-align:left;min-width:220px">Posição</th><th>Uso</th><th>Antes</th><th>Depois</th><th>Δ</th><th style="text-align:left">Observação</th></tr></thead><tbody>${rep.map(r => `<tr>
-      <td style="text-align:left">${r.name}</td><td>${r.role}</td><td>${r.before.toFixed(2)} dB</td><td>${r.after.toFixed(2)} dB</td>
-      <td style="color:${r.delta > 0.5 ? 'var(--bad)' : r.delta < -0.5 ? 'var(--ok)' : 'inherit'}"><b>${r.delta > 0 ? '+' : ''}${r.delta.toFixed(2)}</b></td>
-      <td style="text-align:left">${r.delta > 0.5 ? '<b style="color:var(--bad)">piora no geral</b>' : r.delta < -0.5 ? 'melhora no geral' : 'pouca mudança'}${r.worseAt ? ` · piora até ${r.worseAt.db.toFixed(1)} dB perto de ${fmtHz(r.worseAt.f)} Hz` : ''}</td></tr>`).join('')}</tbody></table>
+      <td style="text-align:left">${r.name}</td><td>${r.role}</td><td>${r.before.toFixed(2).replace('.', ',')} dB</td><td>${r.after.toFixed(2).replace('.', ',')} dB</td>
+      <td style="color:${r.delta > 0.5 ? 'var(--bad)' : r.delta < -0.5 ? 'var(--ok)' : 'inherit'}"><b>${r.delta > 0 ? '+' : ''}${r.delta.toFixed(2).replace('.', ',')}</b></td>
+      <td style="text-align:left">${r.delta > 0.5 ? '<b style="color:var(--bad)">piora no geral</b>' : r.delta < -0.5 ? 'melhora no geral' : 'pouca mudança'}${r.worseAt ? ` · piora até ${r.worseAt.db.toFixed(1).replace('.', ',')} dB perto de ${fmtHz(r.worseAt.f)} Hz` : ''}</td></tr>`).join('')}</tbody></table>
       ${local.length && !bad.length ? `<div class="hint">As posições melhoram no geral, mas pioram mais de 3 dB em frequências isoladas (veja a coluna Observação): são ressonâncias que mudam de lugar entre as posições. Se incomodar, reduza o ganho ou alargue o filtro perto dessas frequências.</div>` : ''}
       ${bad.length ? `<div class="hint" style="color:var(--warn)">⚠ O EQ piora no geral: ${bad.map(r => r.name).join(', ')}. Opções: menos filtros ou filtros mais largos nessa região, reduzir o ganho do filtro perto da frequência indicada, ou mudar a caixa/o ouvinte de lugar. Um EQ não corrige cancelamentos que mudam de posição para posição.</div>` : ''}</section></details>`;
   }
@@ -1460,7 +1468,7 @@
       tr.innerHTML = `<td>${i + 1}</td><td><input type="checkbox" ${f.enabled !== false ? 'checked' : ''}></td>
         <td><select><option ${f.type === 'PK' ? 'selected' : ''}>PK</option><option ${f.type === 'LS' ? 'selected' : ''}>LS</option><option ${f.type === 'HS' ? 'selected' : ''}>HS</option></select></td>
         <td><input type="number" step="0.1" value="${f.fc.toFixed(1)}"></td><td><input type="number" step="0.1" value="${f.gain.toFixed(1)}"></td>
-        <td><input type="number" step="0.01" value="${f.q.toFixed(2)}"></td><td class="bw">${bw.toFixed(3)}</td>
+        <td><input type="number" step="0.01" value="${f.q.toFixed(2)}"></td><td class="bw">${bw.toFixed(3).replace('.', ',')}</td>
         <td><input type="checkbox" ${f.auto ? 'checked' : ''} title="desmarcado = filtro manual fixo (o Auto-EQ não mexe)"></td><td><button>✕</button></td>`;
       const ins = tr.querySelectorAll('input'), sel = tr.querySelector('select');
       const CAMPOS = [[ins[1], 'fc', 'Frequência', ' Hz', 1], [ins[2], 'gain', 'Ganho', ' dB', 1], [ins[3], 'q', 'Q', '', 2]], n = (v, d) => String(+v.toFixed(d)).replace('.', ',').replace('-', '−');
@@ -1478,7 +1486,7 @@
         e.querySelector('span').textContent = erros.join(' ');
       };
       const ok = el => !el.hasAttribute('aria-invalid');
-      const mostra = () => { CAMPOS.forEach(([el, k, , , d]) => { if (ok(el)) el.value = f[k].toFixed(d); }); tr.querySelector('.bw').textContent = (2 / Math.LN2 * Math.asinh(1 / (2 * f.q))).toFixed(3); }; // atualiza a linha sem recriá-la, para o foco não se perder
+      const mostra = () => { CAMPOS.forEach(([el, k, , , d]) => { if (ok(el)) el.value = f[k].toFixed(d); }); tr.querySelector('.bw').textContent = (2 / Math.LN2 * Math.asinh(1 / (2 * f.q))).toFixed(3).replace('.', ','); }; // atualiza a linha sem recriá-la, para o foco não se perder
       const upd = () => { confere(); f.enabled = ins[0].checked; f.type = sel.value; if (ok(ins[1])) f.fc = +ins[1].value || f.fc; if (ok(ins[2])) f.gain = +ins[2].value || 0; if (ok(ins[3])) f.q = +ins[3].value || f.q; f.auto = ins[4].checked; redraw(); save(); };
       ins.forEach(x => x.onchange = () => { upd(); if (curProc()) Object.assign(f, D.quantizePeq([f], curProc())[0]); mostra(); redraw(); save(); }); sel.onchange = upd;
       tr.querySelector('button').onclick = () => {
@@ -1692,7 +1700,7 @@
     app: 'INCREMENTAL: a medição foi feita com o EQ anterior deste app JÁ PROGRAMADO. Estes filtros SE SOMAM aos que já estão no processador: não apague os anteriores. Se faltarem bandas, zere o EQ, meça de novo marcando "Plano" e calcule o conjunto completo.' }[st.eqBasis]
     || 'ATENÇÃO: o estado do EQ do processador durante a medição é DESCONHECIDO. Antes de programar, zere o EQ de sala, meça de novo marcando "Plano" e recalcule; senão a correção pode ficar dobrada.');
   const posNote = p => singlePos() ? `${p}ATENÇÃO: EQ calculado de UMA posição só (${eqMeas().name}). Ele vale para aquele ponto; para uma área de escuta, meça de 3 a 9 posições e recalcule pela média.\n` : '';
-  const info = () => { const m = activeMeas(); return `Medição: ${m ? m.name : '—'} · alvo ${num('tLevel').toFixed(1)} dB · faixa ${st.range ? st.range.map(fmtHz).join('–') + ' Hz' : '—'} · fs ${val('eqFs')} Hz · preamp ${preamp().toFixed(1)} dB · índice de qualidade ${m ? quality(m).score + '/100' : '—'}${corrOn() ? ` · correção pelo Smaart ativa (${st.corr.date})` : ''}`; };
+  const info = () => { const m = activeMeas(); return `Medição: ${m ? m.name : '—'} · alvo ${num('tLevel').toFixed(1)} dB · faixa ${st.range ? st.range.map(f => fmtHz(f).replace(',', '.')).join('–') + ' Hz' : '—'} · fs ${val('eqFs')} Hz · preamp ${preamp().toFixed(1)} dB · índice de qualidade ${m ? quality(m).score + '/100' : '—'}${corrOn() ? ` · correção pelo Smaart ativa (${st.corr.date})` : ''}`; };
   $('exAPO').onclick = () => needF() && download('autoeq_apo.txt', '# ' + modeNote() + '\n' + posNote('# ') + D.exportAPO(st.filters, preamp()));
   $('exTxt').onclick = () => needF() && download('autoeq_filtros.txt', modeNote() + '\n' + posNote('') + D.exportText(st.filters, info()));
   $('exCam').onclick = () => needF() && download('autoeq_camilladsp.yml', '# ' + modeNote() + '\n' + posNote('# ') + D.exportCamilla(st.filters));
@@ -1715,7 +1723,7 @@
   $('btnFind').onclick = delayFinder;
   $('btnLevels').onclick = async () => { try { renderLevels($('lvlBox'), await checkLevels()); } catch (e) { toast('Checar níveis: ' + e.message, { err: true }); } };
   $('btnVuCheck').onclick = async () => { $('vuLvlBox').innerHTML = ''; try { renderLevels($('vuLvlBox'), await checkLevels()); } catch (e) { toast('Checar níveis: ' + e.message, { err: true }); } };
-  $('dlyMs').addEventListener('change', () => { const L = st.live; if (!L) return; const g = manualLag(); if (g === null) { L.lag = null; L.t0 = performance.now(); } else { L.lag = g; $('dlyInfo').textContent = `Atraso fixado à mão: ${(+$('dlyMs').value).toFixed(2)} ms`; } resetLive(); });
+  $('dlyMs').addEventListener('change', () => { const L = st.live; if (!L) return; const g = manualLag(); if (g === null) { L.lag = null; L.t0 = performance.now(); } else { L.lag = g; $('dlyInfo').textContent = `Atraso fixado à mão: ${(+$('dlyMs').value).toFixed(2).replace('.', ',')} ms`; } resetLive(); });
   $('btnTest').onclick = () => testOutput().catch(e => toast(e.message, { err: true }));
   AUDIO_IDS.forEach(id => $(id).onchange = () => {
     AP[id] = $(id).value; saveAP(); syncLiveUi();
@@ -1769,9 +1777,20 @@
     eq: ['Filtros', 'Cada filtro e a soma deles. A soma não deve passar do headroom indicado embaixo. Muitos filtros estreitos juntos costumam indicar que a medição tem detalhe demais para corrigir.'],
     q: ['Qualidade', 'Até onde a medição merece confiança. A barra de baixo vai do vermelho ao verde e é o peso que o Auto-EQ usa. Veja o painel Analisar para a causa de cada problema.'],
   };
+  const LER_XO = {
+    top: ['Magnitude das vias (em cima)', 'Antes do cálculo, cada linha é uma via como foi medida. Depois, as linhas fortes são as vias já com corte, ganho e EQ, e as finas são as medições originais. A linha mais grossa é a soma prevista: ela deve acompanhar o alvo tracejado. As linhas verticais marcam os cortes. Um buraco na soma bem no corte costuma ser delay ou polaridade; longe dele, é a própria caixa ou a sala. Depois de verificar, a linha verde é a soma medida.'],
+    phase: ['Fase das vias', 'Olhe só perto de cada corte, onde as duas vias tocam juntas. Linhas sobrepostas ali somam por inteiro; até 60° de diferença a perda é pequena; 120° não soma nada; 180° cancela. Longe do corte, uma via está bem mais baixa que a outra e a diferença de fase quase não importa. Um salto de +180 para −180 é só a volta da escala.'],
+    ir: ['Impulso das vias', 'Mostra quando o som de cada via chega ao microfone, com a posição medida e a posição depois do delay calculado. Os picos não precisam ficar exatamente juntos: o filtro de corte também atrasa o som, mais nos graves, e o app acerta a fase no corte, que é o que define a soma. Pico para baixo indica polaridade invertida.'],
+  };
+  const KEYS_XO = [['?', 'abre esta ajuda'], ['Esc', 'fecha painéis e avisos'], ['Ctrl/⌘ + Z', 'desfaz a exclusão enquanto o aviso está na tela']];
   const KEYS = [['G', 'liga ou desliga o tempo real'], ['Espaço', 'captura a curva do tempo real'], ['V', 'recomeça a média'], ['L', 'procura o atraso (Delay finder)'], ['D', 'liga ou desliga o seguir atraso'], [', .', 'atraso −1 / +1 amostra'], ['+ −', 'nível do ruído rosa ou da música, 1 dB por toque'], ['C', 'mostra ou esconde a coerência'],
     ['Q', 'compara com a medição ativa'], ['P', 'retém os picos do RTA'], ['X', 'mostra ou esconde o alvo'], ['Z', 'passa para a próxima medição'], ['1 a 8', 'troca o gráfico de baixo'], ['Ctrl + clique', 'fixa o cursor e mostra a diferença'], ['← →', 'com o foco no gráfico, move o cursor (Shift: 1 oitava); Enter fixa'], ['Ctrl/⌘ + Z', 'desfaz a exclusão enquanto o aviso está na tela'], ['Esc', 'fecha painéis e avisos e solta o cursor fixo'], ['?', 'abre esta ajuda']];
-  function renderHelp() { $('helpBody').innerHTML = ['top', st.lower].map(k => `<h3>${LER[k][0]}</h3><p>${LER[k][1]}</p>`).join('') + '<div class="hint">Troque a aba do gráfico de baixo para ler sobre os outros.</div>'; $('helpKeys').innerHTML = KEYS.map(([k, t]) => `<div><kbd>${k}</kbd> ${t}</div>`).join(''); }
+  function renderHelp() {
+    const xo = st.mode === 'xover', T = xo ? LER_XO : LER;
+    $('helpBody').innerHTML = (xo ? ['top', 'phase', 'ir'] : ['top', st.lower]).map(k => `<h3>${T[k][0]}</h3><p>${T[k][1]}</p>`).join('') + (xo ? '' : '<div class="hint">Troque a aba do gráfico de baixo para ler sobre os outros.</div>');
+    $('helpKeysT').textContent = `Atalhos (modo ${xo ? 'Vias / Crossover' : 'Sala / EQ'})`;
+    $('helpKeys').innerHTML = (xo ? KEYS_XO : KEYS).map(([k, t]) => `<div><kbd>${k}</kbd> ${t}</div>`).join('');
+  }
   function showHelp(on) { $('helpPop').hidden = !on; $('btnHelp').setAttribute('aria-expanded', on); if (on) { renderHelp(); $('helpClose').focus(); } }
   function footOpen(on) { document.body.classList.toggle('footopen', on); $('btnFoot').setAttribute('aria-expanded', on); redraw(); const b = [...document.querySelectorAll('[data-foot]')].find(x => x.offsetParent); if (b) b.focus(); }
   document.querySelector('footer').addEventListener('click', e => { if (e.target.closest('[data-foot]')) footOpen(!document.body.classList.contains('footopen')); });
@@ -1782,7 +1801,7 @@
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { if (!$('helpPop').hidden) { showHelp(false); $('btnHelp').focus(); } else if ($('toast').classList.contains('on')) closeToast(); else if (st.lockF) { st.lockF = null; placeLock(); } else if (document.body.classList.contains('footopen')) footOpen(false); return; }
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && undos.length && !e.target.closest?.('input:not([type=checkbox]):not([type=color]), textarea')) { e.preventDefault(); runUndo(); return; }
-    if (st.mode === 'xover' || !val('keysOn') || e.ctrlKey || e.metaKey || e.altKey || e.repeat && !',.'.includes(e.key)) return;
+    if (st.mode === 'xover' && e.key !== '?' || !val('keysOn') || e.ctrlKey || e.metaKey || e.altKey || e.repeat && !',.'.includes(e.key)) return;
     const t = e.target; if (t.closest && t.closest('input:not([type=checkbox]), select, textarea, [contenteditable]')) return;
     if (e.key === ' ' && t.closest && t.closest('button, summary, a, input, [role=dialog]')) return; // espaço continua acionando o controle em foco
     const k = e.key.toLowerCase(), tabs = [...$('lowerTabs').querySelectorAll('button')];
@@ -1807,7 +1826,9 @@
     st.busy = false; $('btnMeasure').disabled = false;
   };
   $('btnAvg').onclick = () => {
-    const sel = st.meas.filter(m => shown(m) && !isVia(m)); if (sel.length < 2) { toast('Marque pelo menos 2 medições para tirar a média. As vias não entram.'); return; }
+    // média anterior não é uma posição: entrar de novo daria peso dobrado às posições dela
+    const marcadas = st.meas.filter(m => shown(m) && !isVia(m)), sel = marcadas.filter(m => !m.posIds), fora = marcadas.length - sel.length;
+    if (sel.length < 2) { toast('Marque pelo menos 2 posições para tirar a média. Vias e médias anteriores não entram.'); return; }
     const tipo = val('avgType') || 'pow', dbs = sel.map(m => measDb(m));
     // confiança por frequência: a coerência medida ou, nos sweeps, a equivalente calculada do sinal/ruído: S / (S + N)
     const conf = sel.map(m => m.coh ? m.coh : m.q && m.q.snr ? Float64Array.from(m.q.snr, s => { const r = Math.pow(10, s / 10); return r / (1 + r); }) : null);
@@ -1824,6 +1845,7 @@
     const ds = new Set(sel.map(m => m.dspState || 'other'));
     addMeasurement({ name: `Média (${sel.length} posições${{ npow: ', níveis igualados', wdb: ', dB pela confiança', db: ', dB' }[tipo] || ''})`, db, source: sel.every(m => m.source === 'demo') ? 'demo' : 'avg', spatialStd, positions: sel.length, posIds: sel.map(m => m.id), dspState: ds.size === 1 ? [...ds][0] : 'mixed', q, coh, sourceFindings,
       device: sel[0].device || '', fs: sel[0].fs });
+    if (fora) toast(`Média de ${sel.length} posições. ${fora === 1 ? 'A média anterior marcada ficou' : `As ${fora} médias anteriores marcadas ficaram`} de fora.`);
   };
   $('btnImport').onclick = () => pick('meas');
   $('btnCal').onclick = () => pick('cal');
@@ -1896,6 +1918,7 @@
     document.body.classList.toggle('xo', mode === 'xover');
     document.querySelectorAll('#modeTabs button').forEach(b => b.classList.toggle('on', b.dataset.m === mode));
     buildSteps(mode);
+    if (!$('helpPop').hidden) renderHelp();
     redraw();
   }
 
@@ -1946,7 +1969,7 @@
     STEPS[mode].forEach((S, k) => {
       const key = mode + ':' + S.id, d = document.createElement('details');
       d.className = 'step'; d.dataset.step = S.id; d.dataset.key = key; d.open = abertos[key] ?? k === vez;
-      d.innerHTML = `<summary class="stephead"><span class="stepnum${S.extra ? ' extra' : ''}" aria-hidden="true">${S.extra ? '' : k + 1}</span><span class="stepttl"><h2><b>${S.extra ? '' : (k + 1) + ' · '}${S.t}</b></h2><small class="stepsum"></small></span><svg class="ic chev" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="stepbody"></div>`;
+      d.innerHTML = `<summary class="stephead"><span class="stepnum${S.extra ? ' extra' : ''}" aria-hidden="true">${S.extra ? '' : k + 1}</span><span class="stepttl"><h2><b>${S.extra ? '' : `<span class="sr">${k + 1} · </span>`}${S.t}</b></h2><small class="stepsum"></small></span><span class="stepst" aria-hidden="true"></span><svg class="ic chev" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="stepbody"></div>`;
       const body = d.querySelector('.stepbody'); S.secs.forEach(id => body.append($(id)));
       host.append(d);
     });
@@ -1979,7 +2002,7 @@
     passos.forEach((d, k) => {
       const { state, sum } = stepInfo(st.mode === 'xover' ? 'xover' : 'room', d.dataset.step), num = d.querySelector('.stepnum');
       estados[k] = state; if (antes[d.dataset.key] === 'todo' && state !== 'todo') concluiu = k; antes[d.dataset.key] = state;
-      if (!num.classList.contains('extra')) { num.className = 'stepnum' + (state === 'ok' || state === 'warn' ? ' ' + state : ''); num.innerHTML = state === 'ok' ? ic('check') : state === 'warn' ? '!' : String(k + 1); }
+      if (!num.classList.contains('extra')) { num.className = 'stepnum' + (state === 'ok' || state === 'warn' ? ' ' + state : ''); const s = d.querySelector('.stepst'), e = state === 'ok' ? 'check' : state === 'warn' ? 'alert' : ''; if (s.dataset.e !== e) { s.dataset.e = e; s.className = 'stepst ' + state; s.innerHTML = e ? ic(e) : ''; } }
       const s = d.querySelector('.stepsum'); s.textContent = sum; s.className = 'stepsum' + (state === 'warn' ? ' warn' : '');
       d.querySelector('summary').setAttribute('aria-label', `${d.querySelector('.stepttl b').textContent}: ${state ? STATE_TXT[state] + '. ' : ''}${sum}`);
     });
@@ -1999,10 +2022,15 @@
   function openStep(id, secId, focusId) {
     const d = $('steps').querySelector(`.step[data-step="${id}"]`); if (d) d.open = true;
     if (secId) $(secId).open = true;
-    const el = $(focusId); if (el) { el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); setTimeout(() => el.focus(), 250); }
+    const el = focusId && $(focusId); if (el) { el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); setTimeout(() => el.focus(), 250); }
   }
   $('emMeasure').onclick = () => { if (!st.audio) { openStep('equip', 'sec-audio', 'btnAudio'); toast('Ative o áudio primeiro (passo 1).'); } else openStep('medir', 'sec-sig', 'btnMeasure'); };
   $('emDemo').onclick = () => $('btnDemo').click();
+  $('emXoDemo').onclick = () => $('xoDemo').click();
+  $('emXoMeasure').onclick = () => {
+    if (!st.audio) { openStep('equip', 'sec-audio', 'btnAudio'); toast('Ative o áudio primeiro (passo 1).'); return; }
+    openStep('vias'); const b = $('steps').querySelector('.step[data-step="vias"] button[data-m="0"]'); if (b) { b.scrollIntoView({ block: 'center' }); b.focus(); }
+  };
   stepsKick.f = stepsAgenda;
   $('modeTabs').onclick = e => { if (e.target.dataset.m) setMode(e.target.dataset.m); };
 
@@ -2056,7 +2084,7 @@
     const sig = workSig(), text = JSON.stringify(projectData(), packer);
     if (handle) { const w = await handle.createWritable(); await w.write(text); await w.close(); }
     else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name + '.aeqm.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
-    save(); markSaved(sig); setStatus(`Projeto "${name}" salvo · ${st.meas.length} medição(ões) · ${(text.length / 1048576).toFixed(1)} MB`); toast(`Projeto "${name}" salvo.`); return true;
+    save(); markSaved(sig); setStatus(`Projeto "${name}" salvo · ${st.meas.length} medição(ões) · ${(text.length / 1048576).toFixed(1).replace('.', ',')} MB`); toast(`Projeto "${name}" salvo.`); return true;
   }
   $('btnSave').onclick = () => saveProject().catch(e => { toast('Não salvou: ' + e.message, { err: true }); console.error(e); });
   $('btnOpen').onclick = () => $('projIn').click();
@@ -2138,7 +2166,7 @@
       else if (el.placeholder) el.setAttribute('aria-label', el.placeholder);
     });
     // botões de escolha: anunciam qual está ligado
-    document.querySelectorAll('#modeTabs button, #lowerTabs button, #sigTabs button, .seg button').forEach(b => b.setAttribute('aria-pressed', b.classList.contains('on')));
+    document.querySelectorAll('#modeTabs button, #lowerTabs button, #xoLow button, #sigTabs button, .seg button').forEach(b => b.setAttribute('aria-pressed', b.classList.contains('on')));
     // botões só com símbolo (✕, ↑…) ganham nome; na tabela, com o número do filtro
     const SIMB = { '✕': 'Remover', '×': 'Remover', '↑': 'Subir', '↓': 'Descer', '+': 'Adicionar' };
     document.querySelectorAll('button').forEach(b => {

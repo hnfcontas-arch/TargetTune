@@ -794,7 +794,7 @@
   }
 
   const ramp = (x, a, b) => Math.max(0, Math.min(1, (x - a) / (b - a)));
-  const fmtF = f => f >= 1000 ? (f / 1000).toFixed(1) + ' kHz' : Math.round(f) + ' Hz';
+  const fmtF = f => f >= 1000 ? String(+(f / 1000).toFixed(1)).replace('.', ',') + ' kHz' : Math.round(f) + ' Hz';
   function bandsBelow(flags, grid, iLo, iHi) { // trechos contíguos marcados → texto
     const out = []; for (let i = iLo; i <= iHi;) { if (flags[i]) { let j = i; while (j <= iHi && flags[j]) j++; if ((j - i) > PPO / 12) out.push(fmtF(grid[i]) + '–' + fmtF(grid[j - 1])); i = j; } else i++; }
     return out;
@@ -824,8 +824,8 @@
 
     if (m.source === 'mic' || m.source === 'avg') {
       if (q.peakIn !== undefined) {
-        if (q.peakIn > -1) add('err', 'clip', 'Saturação (clipping) na entrada', `Pico de ${q.peakIn.toFixed(1)} dBFS. Reduza o volume da caixa ou o ganho do microfone e meça de novo.`);
-        else if (q.peakIn < -40) add('warn', 'low', 'Sinal de entrada muito baixo', `Pico de ${q.peakIn.toFixed(1)} dBFS. Aumente o nível de saída para o pico ficar entre -20 e -6 dBFS.`);
+        if (q.peakIn > -1) add('err', 'clip', 'Saturação (clipping) na entrada', `Pico de ${q.peakIn.toFixed(1).replace('.', ',')} dBFS. Reduza o volume da caixa ou o ganho do microfone e meça de novo.`);
+        else if (q.peakIn < -40) add('warn', 'low', 'Sinal de entrada muito baixo', `Pico de ${q.peakIn.toFixed(1).replace('.', ',')} dBFS. Aumente o nível de saída para o pico ficar entre -20 e -6 dBFS.`);
       }
       if (q.processing) add('err', 'proc', 'Processamento de voz ativo no microfone', 'O navegador/SO está aplicando controle de ganho, cancelamento de eco ou redução de ruído. Desative ou use outra interface de áudio.');
       if (c.deviceLabel && /macbook|imac|built-?in|embutid|interno|iphone|ipad|airpods|earpods|headset|headphone|fone de ouvido|webcam|c[aâ]mera/i.test(c.deviceLabel))
@@ -860,24 +860,24 @@
       if (wide.oct >= REP_WIDE) add('err', 'rep', 'Repetições diferentes em uma faixa larga', `De ${fmtF(wide.f1)} a ${fmtF(wide.f2)} as repetições diferem mais de ${c.maxRep} dB: uma delas provavelmente falhou (corte no áudio, ruído ou alguém se movendo) e a média saiu errada aí. Refaça a medição, de preferência com 3 repetições.`);
       else if (bands.length) add('warn', 'rep', 'Repetições não coincidem', `Diferença > ${c.maxRep} dB entre sweeps em ${bands.join(', ')}. Ruído intermitente, alguém se movendo ou microfone mexido. Meça de novo em silêncio.`);
     }
-    if (q.jitterMs > 0.3) add('err', 'jit', 'Atraso variou entre repetições', `Variação de ${q.jitterMs.toFixed(2)} ms: relógio de áudio instável (Bluetooth/AirPlay ou interfaces diferentes para entrada e saída). Use caixa ligada por cabo e a mesma interface.`);
+    if (q.jitterMs > 0.3) add('err', 'jit', 'Atraso variou entre repetições', `Variação de ${q.jitterMs.toFixed(2).replace('.', ',')} ms: relógio de áudio instável (Bluetooth/AirPlay ou interfaces diferentes para entrada e saída). Use caixa ligada por cabo e a mesma interface.`);
     if (q.delayMs > 120) add('warn', 'lat', 'Atraso do sistema muito alto', `${q.delayMs.toFixed(0)} ms — típico de Bluetooth/AirPlay ou TV com processamento. Prefira conexão com fio e desative “modos de som” do receptor/TV.`);
     if (q.reflections && q.reflections.length) {
       const strong = q.reflections.filter(r => r.db > c.reflDb);
       if (strong.length) add('warn', 'refl', 'Reflexão forte perto do microfone ou da caixa',
-        strong.map(r => `${r.ms.toFixed(1)} ms (≈${r.m.toFixed(2)} m a mais de percurso, ${r.db.toFixed(0)} dB): cancelamentos em ~${Math.round(r.notch)}, ${Math.round(3 * r.notch)}, ${Math.round(5 * r.notch)} Hz`).join('; ')
+        strong.map(r => `${r.ms.toFixed(1).replace('.', ',')} ms (≈${r.m.toFixed(2).replace('.', ',')} m a mais de percurso, ${r.db.toFixed(0).replace('.', ',')} dB): cancelamentos em ~${Math.round(r.notch)}, ${Math.round(3 * r.notch)}, ${Math.round(5 * r.notch)} Hz`).join('; ')
         + '. Afaste o microfone de mesa/encosto/parede, use pedestal na altura dos ouvidos, aponte para a caixa (ou para cima, conforme a calibração).');
     }
     if (q.rt && q.rt.length) {
       const mid = q.rt.filter(b => b.f >= 500 && b.f <= 1000 && b.t20).map(b => b.t20);
       const lowB = q.rt.filter(b => b.f <= 125 && b.t20).map(b => b.t20);
       const early = q.rt.filter(b => b.f >= 500 && b.f <= 1000 && b.edt && b.dr >= 15).map(b => b.edt), tE = early.length ? early.reduce((a, b) => a + b, 0) / early.length : 0;
-      if (!mid.length && tE > Math.max(1, c.maxRt)) add('warn', 'rt', `Ambiente reverberante (RT60 estimado: ${tE.toFixed(1)} s ou mais)`, 'Estimado só pelo início do decaimento, porque o fim ficou escondido no ruído ou fora da gravação. O EQ deve se limitar aos graves (modos); nos médios/agudos a correção não melhora a percepção.');
+      if (!mid.length && tE > Math.max(1, c.maxRt)) add('warn', 'rt', `Ambiente reverberante (RT60 estimado: ${tE.toFixed(1).replace('.', ',')} s ou mais)`, 'Estimado só pelo início do decaimento, porque o fim ficou escondido no ruído ou fora da gravação. O EQ deve se limitar aos graves (modos); nos médios/agudos a correção não melhora a percepção.');
       else if (!mid.length) add('info', 'rt', 'RT60 não pôde ser calculado', 'Faixa dinâmica do decaimento insuficiente (ruído alto ou janela curta).');
       else {
         const t = mid.reduce((a, b) => a + b, 0) / mid.length;
-        if (t > c.maxRt) add('warn', 'rt', `Ambiente reverberante (RT60 ≈ ${t.toFixed(2)} s)`, `Acima de ${c.maxRt} s. O EQ deve se limitar aos graves (modos); nos médios/agudos a correção não melhora a percepção. Tapetes, cortinas, sofás e painéis absorventes ajudam mais.`);
-        if (lowB.length && Math.max(...lowB) > 2 * t && Math.max(...lowB) > 0.5) add('info', 'modes', 'Graves com decaimento longo', `RT60 nos graves ≈ ${Math.max(...lowB).toFixed(2)} s: modos ressonantes fortes. O EQ corta bem os picos, mas não encurta o “boom” como tratamento (bass traps).`);
+        if (t > c.maxRt) add('warn', 'rt', `Ambiente reverberante (RT60 ≈ ${t.toFixed(2).replace('.', ',')} s)`, `Acima de ${String(c.maxRt).replace('.', ',')} s. O EQ deve se limitar aos graves (modos); nos médios/agudos a correção não melhora a percepção. Tapetes, cortinas, sofás e painéis absorventes ajudam mais.`);
+        if (lowB.length && Math.max(...lowB) > 2 * t && Math.max(...lowB) > 0.5) add('info', 'modes', 'Graves com decaimento longo', `RT60 nos graves ≈ ${Math.max(...lowB).toFixed(2).replace('.', ',')} s: modos ressonantes fortes. O EQ corta bem os picos, mas não encurta o “boom” como tratamento (bass traps).`);
       }
       const b1k = q.rt.find(b => b.f === 1000);
       if (b1k && b1k.drr > 10) add('info', 'near', 'Microfone muito perto da caixa', `Som direto ${b1k.drr.toFixed(0)} dB acima do refletido: medição de campo próximo, não representa a posição de escuta. Meça onde você ouve.`);
@@ -887,8 +887,8 @@
       const bad = new Uint8Array(grid.length);
       for (let i = 0; i < grid.length; i++) { w[i] *= ramp(m.coh[i], c.cohThr - 0.3, c.cohThr); bad[i] = m.coh[i] < c.cohThr ? 1 : 0; }
       const mc = median(Array.from(m.coh).slice(iLo, iHi + 1)), bands = bandsBelow(bad, grid, iLo, iHi);
-      if (mc < c.cohThr) add('err', 'coh', 'Coerência baixa', `Coerência mediana ${mc.toFixed(2)} (mínimo ${c.cohThr}). Ruído, reverberação ou atraso errado: aumente o nível, use média mais lenta ou meça com sweep.`);
-      else if (bands.length) add('warn', 'coh', 'Coerência baixa em parte da faixa', `Abaixo de ${c.cohThr} em ${bands.join(', ')}. Esses trechos terão peso reduzido.`);
+      if (mc < c.cohThr) add('err', 'coh', 'Coerência baixa', `Coerência mediana ${mc.toFixed(2).replace('.', ',')} (mínimo ${String(c.cohThr).replace('.', ',')}). Ruído, reverberação ou atraso errado: aumente o nível, use média mais lenta ou meça com sweep.`);
+      else if (bands.length) add('warn', 'coh', 'Coerência baixa em parte da faixa', `Abaixo de ${String(c.cohThr).replace('.', ',')} em ${bands.join(', ')}. Esses trechos terão peso reduzido.`);
     }
     // Fora da faixa do Auto-EQ a coerência não muda o peso dos filtros, mas a curva ali também não é confiável: desconta da nota.
     // Só em sistemas de faixa larga (c.cohWide): num sub ou numa via do crossover, é normal não haver sinal no resto.
@@ -897,7 +897,7 @@
       const bad = new Uint8Array(grid.length); let n = 0, tot = 0;
       for (let i = 0; i < grid.length; i++) if (grid[i] >= 40 && grid[i] <= 16000) { tot++; if ((i < iLo || i > iHi) && m.coh[i] < c.cohThr) { bad[i] = 1; n++; } }
       const bands = bandsBelow(bad, grid, 0, grid.length - 1);
-      if (n / tot > 0.1 && bands.length) { cohOut = n / tot; add('warn', 'cohout', 'Coerência baixa fora da faixa do Auto-EQ', `Abaixo de ${c.cohThr} em ${bands.slice(0, 5).join(', ')}${bands.length > 5 ? '…' : ''}. Não afeta os filtros desta faixa, mas não tire conclusões da curva nesses trechos. Confira o atraso e o ruído; com música, pode ser falta de sinal ali.`); }
+      if (n / tot > 0.1 && bands.length) { cohOut = n / tot; add('warn', 'cohout', 'Coerência baixa fora da faixa do Auto-EQ', `Abaixo de ${String(c.cohThr).replace('.', ',')} em ${bands.slice(0, 5).join(', ')}${bands.length > 5 ? '…' : ''}. Não afeta os filtros desta faixa, mas não tire conclusões da curva nesses trechos. Confira o atraso e o ruído; com música, pode ser falta de sinal ali.`); }
     }
     // Posições
     if (m.spatialStd) {
