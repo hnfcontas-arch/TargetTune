@@ -42,6 +42,32 @@ Dois gráficos, um embaixo do outro, no mesmo eixo de frequência:
   - Têm fase: medições por sweep, capturas do ruído rosa feitas a partir desta versão e arquivos importados com coluna de fase. Arquivos só de magnitude e médias de posições não têm fase, e o gráfico diz isso em vez de inventar uma.
 - Abas do gráfico de baixo: Fase, Impulso, RTA, Espectrograma, Coerência, Comparar, Filtros e Qualidade. O botão **Como ler**, no topo da janela, explica a aba aberta e lista os atalhos.
 
+## Novidades da versão 1.40.0
+- **Ambiente (passo 4, Curva-alvo).** Escolha casa, cinema, PA, igreja ou campo aberto: o app preenche o reforço de graves, a queda dos agudos, a tolerância e os limites de RT60 e C50. É um ponto de partida, não uma norma. Mudar a curva à mão volta para *Personalizado*.
+
+  | Ambiente | Graves | Agudos | RT60 máx. | Origem |
+  |---|---|---|---|---|
+  | Casa / home theater | +6 dB | −0,9 dB/oit desde 1 kHz | 0,6 s | apostila |
+  | Casa, preferência média (Olive) | +6,5 dB | −0,7 dB/oit desde 1 kHz | 0,6 s | apostila |
+  | Cinema (curva X) | 0 | −3 dB/oit desde 2 kHz | 0,8 s | aproximação do app |
+  | PA / show | +6 dB | −1,4 dB/oit desde 1,5 kHz | 1,5 s | apostila |
+  | PA / show, mais grave | +8 dB | −1,2 dB/oit desde 1,5 kHz | 1,5 s | apostila |
+  | Igreja com música | +3 dB | −1 dB/oit desde 2 kHz | 1,5 s | apostila |
+  | Igreja, só fala | 0 | −1 dB/oit desde 2 kHz | 1,0 s | sugestão do app |
+  | Campo aberto | +6 dB | −0,3 dB/oit desde 2 kHz | 1,5 s | sugestão do app |
+
+  A coluna Origem vale para a curva. Os limites de RT60 e C50 são sugestões do app: só geram avisos, não mudam os filtros.
+- **Conferir o resultado (passo 5).** Compara a medição de antes com a de depois do EQ, no mesmo lugar. Diz se o EQ está ligado, se o ganho está certo, se o microfone mudou de lugar e se o processador faz filtros mais largos do que o app previu.
+- **Definição do Q (passo 1, Processador, no Avançado).** O mesmo número de Q pode dar larguras diferentes em cada aparelho. O padrão não mudou. Se a conferência apontar filtros mais largos, troque para *Filtros mais largos*, volte à medição sem EQ e calcule de novo. A tabela mostra o Q a digitar no processador; os arquivos para Equalizer APO, CamillaDSP e biquads já saem convertidos.
+- **O EQ não é mais somado duas vezes.** Numa medição marcada como feita com o EQ da tabela, o app mostra o desvio medido e não desenha a previsão.
+- **O corte natural da caixa não depende mais da curva escolhida.** Antes, o reforço de graves mudava o corte encontrado. Com reforço de graves, *Calcular também cortes e agudos* pode dar um valor diferente do da versão 1.39.
+- **Suavização nova: variável, 1/6 nos médios e agudos.** É o padrão em trabalhos novos. Projetos salvos continuam com a suavização que tinham.
+- **Gráficos ampliados, nos modos Sala e Vias.** Não muda medições nem cálculos.
+  - **Ampliar** (barra dos gráficos ou tecla **F**): magnitude e gráfico de baixo juntos, sem o painel de ajustes, os indicadores e a tabela.
+  - **Setas no canto de cada gráfico**: só aquele gráfico, na janela inteira.
+  - **Esc**, **F** ou o mesmo botão voltam ao tamanho normal. O tempo real, o cursor e os atalhos continuam funcionando.
+- **Distância da caixa à parede de trás e C50 mínimo (passo 3, Critérios).** Com a distância, o app diz se um vale bate com o cancelamento da parede (343 ÷ 4 × distância).
+
 ## Novidades da versão 1.39.0
 O cálculo dos filtros e do crossover não mudou.
 - **As faixas coloridas do gráfico de cima têm nome:** *Cancelamento: não reforçar*, *Baixa confiança* e *Faixa do Auto-EQ*. Só aparecem as que estão na tela.
@@ -246,6 +272,7 @@ Aparece no gráfico, ao vivo e na medição ativa, com as faixas ruins, uma faix
 | Z | próxima medição | 1 a 8 | troca o gráfico de baixo |
 | ? | abre a ajuda | Esc | fecha painéis e solta o cursor |
 | + e − | nível do ruído rosa ou da música, ±1 dB | Ctrl/⌘ + Z | desfaz a exclusão, com o aviso na tela |
+| F | amplia os dois gráficos ou volta | Esc | também sai da ampliação |
 | ← e → | com o foco no gráfico, move o cursor (Shift: 1 oitava) | Enter | com o foco no gráfico, fixa o cursor |
 
 Os atalhos podem ser desligados no painel *Como ler*.
@@ -385,7 +412,7 @@ No modo Vias, o botão **📂** de cada via importa um arquivo texto com **frequ
 - A prova final é medir de novo com tudo ligado (botão **Verificar**).
 
 ## Como o Auto-EQ decide
-- Suaviza a medição (variável: 1/48 oit abaixo de 100 Hz até 1/3 oit acima de 10 kHz).
+- Suaviza a medição. No padrão, os graves mantêm o detalhe da suavização variável e, de 400 Hz para cima, a largura é de 1/6 de oitava. A opção *variável* vai de 1/48 oit abaixo de 100 Hz até 1/3 oit acima de 10 kHz.
 - Só equaliza entre o primeiro e o último ponto em que a medição cruza o alvo (vales profundos fora disso não recebem reforço).
 - Coloca filtros um a um no desvio de maior área. Picos recebem cortes e vales recebem reforços, limitados (reforço de Q alto é contido para o decaimento ficar abaixo de ~0,5 s).
 - Otimiza ganho, Q e frequência de todos os filtros juntos (Levenberg–Marquardt). Respeita o reforço total máximo e descarta filtros de ganho irrelevante. Também descarta o reforço que ficar a menos de 1/4 de oitava de um corte.

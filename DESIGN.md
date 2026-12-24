@@ -302,3 +302,12 @@ Só apresentação: nenhum cálculo, limite, cor de curva ou texto de interpreta
 - **Passo:** número sempre no círculo; o estado aparece em `.stepst` (✓ ou !), além da cor.
 - **Abrir e fechar:** todo `summary` usa a mesma seta em CSS; os passos usam `.chev`.
 - **Lista de medições:** ações sem contorno, para sobrar largura para o nome.
+
+## Ambiente e conferência (v1.40)
+- **Ambiente** é o primeiro campo da curva-alvo e aparece no Básico. O texto abaixo resume os valores e a origem. Editar a curva volta para *Personalizado*.
+- **Conferir o resultado** fica no passo 5, entre Exportar e a conferência elétrica. Usa os cartões `.fd` da análise; o botão de correção fica dentro do aviso que o justifica.
+- Tabelas pequenas com texto na primeira coluna usam `.mini.vtab`.
+- `.kfor.ok` (verde) indica resultado medido com o EQ; `.kfor` (âmbar) continua sendo aviso.
+- Ajustes novos entram em `SETTINGS` e em `NOVOS`: projeto antigo abre com o padrão, não com o valor que estava na tela.
+- **Gráficos ampliados:** `data-big` no `body` (`both`, `top` ou `bottom`). É só layout e não é salvo. Os botões são `button[data-big]`; `bigButtons()` escreve ícone, rótulo e dica. Esc fecha uma coisa por vez: painel, aviso, cursor fixo e, por último, a ampliação.
+- `aside` e `footer` são `position:relative` para conter os textos `.sr`.

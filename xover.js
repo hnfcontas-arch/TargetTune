@@ -342,7 +342,7 @@
     try {
       res = await D.designMulti(sets, {
         target: xoShape(), slopes: (xo.slopes === 'auto' ? ['LR24', 'LR48', 'BW24', 'LR12'] : [xo.slopes]).filter(t => !proc() || proc().slopes.includes(t)),
-        delayRange: xo.delayRange, asym: xo.asym !== false, allowInvert: xo.allowInvert, peqMax: xo.peqMax, maxBoost: xo.maxBoost, eqFs: proc() ? proc().fs : ways[0].fs, fixed: xo.fixed, limits: proc(),
+        delayRange: xo.delayRange, asym: xo.asym !== false, allowInvert: xo.allowInvert, peqMax: xo.peqMax, maxBoost: xo.maxBoost, eqFs: proc() ? proc().fs : ways[0].fs, fixed: xo.fixed, limits: proc(), qDef: A.val('qDef') === 'sym' ? 'sym' : undefined,
       }, G, async (i, n) => { if (n > 1) { A.setStatus(i < n ? `Calculando ${i + 1} de ${n}…` : 'Comparando os ajustes em todas as posições…'); await A.sleep(20); } });
       if (res.multi) res.multi.ids = full.map(p => p + 1);
       const P = proc(); if (P) res.ways.forEach(w => { if (w.delayMs > P.delayMax + 1e-6) problems.push(`Via ${w.name}: delay de ${w.delayMs.toFixed(2).replace('.', ',')} ms passa do limite de ${P.delayMax} ms do ${P.name}. Aproxime fisicamente as caixas e meça de novo.`); });
@@ -425,7 +425,7 @@
   async function firJobs() {
     const c = res.cutWarn || []; if (c.length && await A.ask('Exportar FIR com corte fora do limite?', c.map(x => x.text).join(' '), [['sim', 'Exportar assim mesmo', 'stop']]) !== 'sim') return null;
     const fs = res.eqFs || (proc() ? proc().fs : (meas(xo.ways[0].measId) || {}).fs) || 48000;
-    const secs = (w, r) => [...D.xoSections('HP', w.hp && w.hp.type, w.hp && w.hp.fc, r), ...D.xoSections('LP', w.lp && w.lp.type, w.lp && w.lp.fc, r), ...w.peq.filter(f => f.enabled !== false).map(f => D.biquad(f.type, f.fc, f.gain, f.q, r))];
+    const secs = (w, r) => [...D.xoSections('HP', w.hp && w.hp.type, w.hp && w.hp.fc, r), ...D.xoSections('LP', w.lp && w.lp.type, w.lp && w.lp.fc, r), ...w.peq.filter(f => f.enabled !== false).map(f => D.bq(f, r))];
     return { fs, items: res.ways.map((w, k) => { const F = D.sectionsCx(secs(w, fs), fs, G); return { name: `${xo.side}_via${k + 1}_${w.name}`, secs: r => secs(w, r), ref: D.cxDb(F.re, F.im) }; }), done: 'Ganho, polaridade e delay não estão no FIR: programe os da folha.' };
   }
   // Nível de cada via até o alvo, antes mesmo de calcular. A comparação muda só o volume geral: a diferença ENTRE as vias é sempre a mesma.
