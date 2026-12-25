@@ -42,6 +42,15 @@ Dois gráficos, um embaixo do outro, no mesmo eixo de frequência:
   - Têm fase: medições por sweep, capturas do ruído rosa feitas a partir desta versão e arquivos importados com coluna de fase. Arquivos só de magnitude e médias de posições não têm fase, e o gráfico diz isso em vez de inventar uma.
 - Abas do gráfico de baixo: Fase, Impulso, RTA, Espectrograma, Coerência, Comparar, Filtros e Qualidade. O botão **Como ler**, no topo da janela, explica a aba aberta e lista os atalhos.
 
+## Novidades da versão 1.41.0
+Só a tela ampliada mudou. Medições, filtros e crossover são calculados como antes.
+- **Leitura grande no topo (modo Sala).** Frequência, nível, desvio do alvo, fase e coerência no cursor, em lugar fixo. O desvio fica âmbar quando passa da tolerância do alvo. Sem o mouse no gráfico, mostra o cursor fixo.
+- **Medições à esquerda (modo Sala).** Cor, nome e valor de cada curva no cursor. Clique no nome para tornar a medição ativa; a caixa mostra ou esconde e, como no painel, inclui na média. A lista recolhe.
+- **Até três gráficos.** Um gráfico extra (começa no Impulso) acima da magnitude e do gráfico de baixo. O menu no canto troca o que ele mostra e o × fecha. No modo Vias, o extra mostra a outra vista: fase ou impulso.
+- **Barra de ações embaixo.** Capturar, zerar média, fixar cursor, suavização, escala e quais gráficos aparecem. *dB +* e *dB −* só sobem ou descem as curvas na tela.
+- O cabeçalho some na ampliação. Para salvar, abrir ou ver os níveis de entrada, volte com **Esc** ou **F**.
+- O app lembra quais gráficos e se a lista estavam abertos.
+
 ## Novidades da versão 1.40.0
 - **Ambiente (passo 4, Curva-alvo).** Escolha casa, cinema, PA, igreja ou campo aberto: o app preenche o reforço de graves, a queda dos agudos, a tolerância e os limites de RT60 e C50. É um ponto de partida, não uma norma. Mudar a curva à mão volta para *Personalizado*.
 

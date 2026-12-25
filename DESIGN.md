@@ -310,4 +310,8 @@ Só apresentação: nenhum cálculo, limite, cor de curva ou texto de interpreta
 - `.kfor.ok` (verde) indica resultado medido com o EQ; `.kfor` (âmbar) continua sendo aviso.
 - Ajustes novos entram em `SETTINGS` e em `NOVOS`: projeto antigo abre com o padrão, não com o valor que estava na tela.
 - **Gráficos ampliados:** `data-big` no `body` (`both`, `top` ou `bottom`). É só layout e não é salvo. Os botões são `button[data-big]`; `bigButtons()` escreve ícone, rótulo e dica. Esc fecha uma coisa por vez: painel, aviso, cursor fixo e, por último, a ampliação.
+  - **Áreas (v1.41):** `.bigkpi` (leitura) em cima, `.bigside` (medições) à esquerda, `main` no centro, `.bigbar` (ações) embaixo. O cabeçalho e `.viewbar` ficam escondidos. Nada de texto novo por cima das curvas: o que for leitura vai para `.bigkpi`.
+  - **Gráficos visíveis:** `data-hide` no `body` (`third`, `top`, `low`), só com `data-big=both`. `data-noside` recolhe a lista. A escolha fica em `localStorage` (`aeqm.big`), fora do projeto.
+  - **Gráfico extra:** `#third`, vista em `st.third`; `drawLower(canvas, vista)` desenha os dois. `syncTabs()` impede que mostrem a mesma vista. `#thirdCtl` é cópia de `#lowCtl`: `data-src` aponta para o controle original.
+  - **Sincronia:** `syncBig()` atualiza menus e botões; `renderSide()` a lista, cujos cliques passam por `#mList`; `bigRead()` os valores.
 - `aside` e `footer` são `position:relative` para conter os textos `.sr`.

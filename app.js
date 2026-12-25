@@ -39,7 +39,10 @@
   }
   const menos = v => ((v < 0 ? '−' : '') + Math.abs(v)).replace('.', ','); // número na tela: menos tipográfico e vírgula
   // título dentro do gráfico com fundo, para não se misturar às curvas
+  // na ampliação, o menu do gráfico fica no canto: o texto começa depois dele
+  const titleW = ctx => { const t = ctx.canvas.parentElement.querySelector('.ctitle'); return t && t.offsetWidth ? t.offsetWidth + 10 : 0; };
   function chartTitle(ctx, text, x, y) {
+    const dx = titleW(ctx); if (dx) { x += dx; y = Math.max(y, 22); }
     if (ctx.canvas.id === 'bottom') { const mx = ctx.canvas.clientWidth - x - 165, t0 = text; while (text.length > 12 && ctx.measureText(text).width > mx) text = t0.slice(0, text.length - 2).trimEnd() + '…'; } // à direita fica o seletor do gráfico
     const tw = ctx.measureText(text).width, al = ctx.textAlign;
     ctx.textAlign = 'left'; ctx.fillStyle = '#16181dd9'; ctx.fillRect(x - 4, y - 12, tw + 8, 16); ctx.fillStyle = C.axis; ctx.fillText(text, x, y); ctx.textAlign = al; // C.axis e não ctx.fillStyle: a cor lida do canvas já passou por ink()
@@ -47,6 +50,7 @@
 
   // ---------------- Estado ----------------
   const st = {
+    third: 'ir', // vista do gráfico extra da ampliação
     meas: [], active: null, activeBy: {}, cal: null, corr: null, house: null, filters: [], range: null,
     show: { meas: true, target: true, eq: true, pred: true, coh: true }, lockF: null,
     lower: 'ph', y: null, fileMode: null,
@@ -387,7 +391,7 @@
     }
     series.o = [];
     if (st.show.meas) for (const mm of st.meas) if (shown(mm) && mm.id !== st.active) {
-      const off = ovOff(mm, m), v = D.smooth(measDb(mm), sv, G).map(x => x + off); series.o.push({ name: mm.name, color: mm.color, v, off, dash: dashOf(mm) }); curve(ctx, X, Y, blank(v, mm.coh), mm.color + 'cc', 1.5, dashOf(mm));
+      const off = ovOff(mm, m), v = D.smooth(measDb(mm), sv, G).map(x => x + off); series.o.push({ id: mm.id, name: mm.name, color: mm.color, v, off, dash: dashOf(mm) }); curve(ctx, X, Y, blank(v, mm.coh), mm.color + 'cc', 1.5, dashOf(mm));
     }
     const mSm = m ? D.smooth(measDb(m), sv, G).map(v => v + manOff(m)) : null;
     if (m && st.show.meas) { series.m = mSm; curve(ctx, X, Y, blank(mSm, m.coh), m.color, 2.4); }
@@ -405,12 +409,12 @@
       }
       let cm = 0, n = 0; if (L.coh) G.forEach((f, i) => { if (f > 100 && f < 10000) { cm += L.coh[i]; n++; } });
       const blink = Math.floor(performance.now() / 600) % 2, txt = `● TEMPO REAL · ${srcName(L.kind)}${!L.hasRef ? ' · sem referência: só RTA e espectrograma' : L.lag !== null && st.audio ? ` · atraso ${(L.lag / st.audio.fs * 1000).toFixed(2).replace('.', ',')} ms${val('dlyTrack') ? ' (seguindo)' : ''}` : ' · procurando atraso…'}${n ? ` · coerência média ${(cm / n).toFixed(2).replace('.', ',')}` : ''}${L.quiet > 0.1 ? ` · ${Math.round(L.quiet * 100)}% da faixa sem sinal agora` : ''}`;
-      ctx.font = 'bold 12px ' + FONT; const tw = ctx.measureText(txt).width + 14, ly = h - PAD.b - 24; // embaixo: em cima ficam a legenda e a coerência
+      ctx.font = 'bold 12px ' + FONT; const tw = ctx.measureText(txt).width + 14, ly = h - PAD.b - 24 - ($('bandKey').hidden ? 0 : 22); // embaixo: em cima ficam a legenda e a coerência
       ctx.fillStyle = '#16181de6'; ctx.fillRect(PAD.l + 6, ly, tw, 20); ctx.fillStyle = blink ? '#f25f5c' : '#ff8a87'; ctx.textAlign = 'left'; ctx.fillText(txt, PAD.l + 13, ly + 14);
     }
     $('emptyTop').hidden = !!(m || st.live); bandKey(temNulo, temFraca, !!st.range && !!m);
     const sw = $('legend').querySelector('[data-k="meas"] + i'); if (sw) sw.style.setProperty('--c', ink(m ? m.color : COLORS[0]));
-    lastTop = { X, Y, series, w, h }; renderNames(m); placeLock();
+    lastTop = { X, Y, series, w, h, target, m: mSm }; renderNames(m); renderSide(); placeLock(); bigRead(st.curF ?? null);
   }
   // "Igualar níveis": desloca as outras curvas para a altura da ativa (média de 200 Hz a 8 kHz; sub: 30 a 120 Hz). Só na tela.
   const manOff = m => m && Number.isFinite(m.off) ? m.off : 0; // ajuste em dB digitado nos detalhes da medição: só desloca o desenho
@@ -420,7 +424,7 @@
   }
   // Nomes das curvas sobrepostas, com o valor de cada uma na frequência do cursor
   function renderNames(m) {
-    const el = $('ovList'), s = lastTop.series, rows = [...(s.m ? [{ name: m.name, color: m.color, v: s.m, off: manOff(m), on: true }] : []), ...s.o];
+    const el = $('ovList'), s = lastTop.series, rows = [...(s.m ? [{ id: m.id, name: m.name, color: m.color, v: s.m, off: manOff(m), on: true }] : []), ...s.o];
     st.names = rows; el.hidden = !val('ovNames') || rows.length < 2; if (el.hidden) return;
     const nMax = Math.max(2, Math.min(12, Math.floor((lastTop.h - 150) / 18))); // cabe abaixo da legenda
     const key = JSON.stringify([nMax, isLight(), rows.map(r => [r.name, r.color, r.off.toFixed(1), r.dash])]); if (el.dataset.key === key) return; el.dataset.key = key;
@@ -512,14 +516,22 @@
       ctx.fillText(m && !p ? `"${m.name}" não tem fase: só medições por sweep, capturas do ruído rosa ou arquivos com coluna de fase têm.` : 'A fase aparece aqui após medir com sweep ou ligar o ruído rosa.', w / 2, h / 2); }
   }
 
-  function drawBottom() {
+  // O gráfico de baixo e o extra (só na ampliação) usam o mesmo desenho; vivo: só o que muda no tempo real
+  const VIVOS = ['rta', 'coh', 'ph', 'sg', 'cmp'], lowReads = {}, viewOf = id => id === 'third' ? st.third : st.lower;
+  function drawBottom(vivo = false) {
     if (st.mode === 'xover' && window.XO) return window.XO.drawBottom();
-    const { ctx, w, h } = setupCanvas($('bottom'));
-    const m = activeMeas(); lowRead = null;
-    if (st.lower === 'cmp') return drawCompare(ctx, w, h, m);
-    if (st.lower === 'sg') return drawSpectrogram(ctx, w, h);
-    if (st.lower === 'ph') return drawPhase(ctx, w, h, m);
-    if (st.lower === 'ir') {
+    for (const id of ['third', 'bottom']) {
+      if (!$(id).offsetParent) { lowReads[id] = null; continue; }
+      if (vivo && !VIVOS.includes(viewOf(id))) continue;
+      lowRead = null; drawLower($(id), viewOf(id)); lowReads[id] = lowRead;
+    }
+  }
+  function drawLower(cv, view) {
+    const { ctx, w, h } = setupCanvas(cv), m = activeMeas();
+    if (view === 'cmp') return drawCompare(ctx, w, h, m);
+    if (view === 'sg') return drawSpectrogram(ctx, w, h);
+    if (view === 'ph') return drawPhase(ctx, w, h, m);
+    if (view === 'ir') {
       ctx.fillStyle = '#16181d'; ctx.fillRect(0, 0, w, h);
       ctx.font = '11px ' + FONT; ctx.fillStyle = C.axis;
       // todas as medições visíveis com impulso, no mesmo eixo de tempo absoluto (0 = início da gravação)
@@ -530,7 +542,7 @@
       let t0, t1;
       if (zoom) { t0 = Math.min(...dl) - 3; t1 = Math.max(...dl) + 12; }
       else { t0 = Math.min(...list.map(x => x.delayMs - x.irLeft / x.fs * 1000)); t1 = Math.max(...list.map(x => x.delayMs + (x.ir.length - x.irLeft) / x.fs * 1000)); }
-      const X = t => PAD.l + (t - t0) / (t1 - t0) * (w - PAD.l - PAD.r), view = val('irView'), isDb = view !== 'lin', band = +val('irBand'), FLOOR = -70;
+      const X = t => PAD.l + (t - t0) / (t1 - t0) * (w - PAD.l - PAD.r), iv = val('irView'), isDb = iv !== 'lin', band = +val('irBand'), FLOOR = -70;
       const Y = isDb ? v => 34 + Math.min(1, v / FLOOR) * (h - 54) : v => h / 2 - v * (h / 2 - 34);
       const span = t1 - t0, stepT = [0.5, 1, 2, 5, 10, 20, 50, 100, 200].find(v => span / v <= 12) || 500;
       ctx.strokeStyle = C.grid; ctx.lineWidth = 1; ctx.textAlign = 'center'; ctx.fillStyle = C.axis;
@@ -540,7 +552,7 @@
       ctx.save(); ctx.beginPath(); ctx.rect(PAD.l, 0, w - PAD.l - PAD.r, h); ctx.clip();
       // curvas (cada uma normalizada pelo próprio pico, com sinal: mostra polaridade)
       for (const x of [...list.filter(v => v !== ref), ref]) {
-        const ir = irData(x, view, band), fs = x.fs, L = x.irLeft, off = x.delayMs; let pk = isDb ? 1 : 1e-30; if (!isDb) for (const v of ir) pk = Math.max(pk, Math.abs(v));
+        const ir = irData(x, iv, band), fs = x.fs, L = x.irLeft, off = x.delayMs; let pk = isDb ? 1 : 1e-30; if (!isDb) for (const v of ir) pk = Math.max(pk, Math.abs(v));
         const i0 = Math.max(0, Math.floor(L + (t0 - off) * fs / 1000)), i1 = Math.min(ir.length, Math.ceil(L + (t1 - off) * fs / 1000));
         const step = Math.max(1, Math.floor((i1 - i0) / (w * 2)));
         ctx.strokeStyle = x.color + (x === ref ? '' : 'aa'); ctx.lineWidth = x === ref ? 1.5 : 1; ctx.beginPath(); let first = true;
@@ -577,7 +589,7 @@
       putText($('irZoomBtn'), zoom ? 'Janela inteira' : 'Zoom no pico');
       return;
     }
-    if (st.lower === 'q') {
+    if (view === 'q') {
       const { X, Y } = freqAxes(ctx, w, h, 0, 100, 20, undefined, '');
       if (!m) return;
       const q = m.q || {}, c = criteria(m), a = quality(m), cl = v => Math.min(99, Math.max(0, v));
@@ -593,12 +605,12 @@
       items.push(['Faixa inferior: confiança usada no EQ (vermelho → verde)', '#8d96a7']);
       ctx.textAlign = 'left'; ctx.font = '11px ' + FONT;
       const lw = Math.max(...items.map(([t]) => ctx.measureText('■ ' + t).width)) + 12;
-      ctx.fillStyle = '#16181de6'; ctx.fillRect(PAD.l + 2, PAD.t + 2, lw, items.length * 14 + 6);
-      items.forEach(([t, col], k) => { ctx.fillStyle = col; ctx.fillText('■ ' + t, PAD.l + 6, PAD.t + 14 + k * 14); });
+      const qy = PAD.t + (titleW(ctx) ? 24 : 0); ctx.fillStyle = '#16181de6'; ctx.fillRect(PAD.l + 2, qy + 2, lw, items.length * 14 + 6);
+      items.forEach(([t, col], k) => { ctx.fillStyle = col; ctx.fillText('■ ' + t, PAD.l + 6, qy + 14 + k * 14); });
       if (!items.length || items.length === 1) { ctx.fillStyle = C.axis; ctx.textAlign = 'center'; ctx.fillText('Sem dados de qualidade (medição importada ou sintética).', w / 2, h / 2); }
       return;
     }
-    if (st.lower === 'rta') {
+    if (view === 'rta') {
       const { X, Y } = freqAxes(ctx, w, h, -120, 0, 20, undefined, 'dBFS');
       const L = st.live, n = +val('rtaBand');
       if (L && L.rta) {
@@ -612,7 +624,7 @@
       } else { ctx.fillStyle = C.axis; ctx.textAlign = 'center'; ctx.fillText('RTA do microfone (dBFS): ligue o tempo real (passo 2).', w / 2, h / 2); }
       return;
     }
-    if (st.lower === 'coh') {
+    if (view === 'coh') {
       const { X, Y } = freqAxes(ctx, w, h, 0, 1, 0.25, v => v.toFixed(2).replace('.', ','), '');
       const co = st.live && st.live.coh ? st.live.coh : m && m.coh;
       let others = 0; for (const x of st.meas) if (shown(x) && x.coh && x.coh !== co) { curve(ctx, X, Y, x.coh, x.color + 'bb', 1.2, dashOf(x)); others++; }
@@ -674,7 +686,7 @@
     ctx.font = '11px ' + FONT; ctx.textAlign = 'left'; ctx.fillStyle = C.axis; chartTitle(ctx, 'Do preto (50 dB abaixo) ao amarelo-claro (mais forte)', PAD.l + 4, 22);
     lowRead = i => `agora ${L.rtaNow[i].toFixed(1).replace('.', ',')} dBFS`;
   }
-  const redraw = () => { drawTop(); drawBottom(); updateKPIs(); renderQuality(); if (window.XO && st.mode === 'xover') window.XO.render(); };
+  const redraw = () => { syncBig(); drawTop(); drawBottom(); updateKPIs(); renderQuality(); if (window.XO && st.mode === 'xover') window.XO.render(); };
 
   // ---------------- Legenda, leitura do cursor, zoom ----------------
   // Nome das faixas coloridas do gráfico de cima: só as que estão na tela
@@ -692,27 +704,30 @@
   const NOTAS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   const nota = f => { const n = Math.round(12 * Math.log2(f / 440)) + 69; return NOTAS[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1); };
   const cursF = e => { const r = e.target.getBoundingClientRect(), f = 20 * Math.pow(1000, (e.clientX - r.left - PAD.l) / (r.width - PAD.l - PAD.r)); return f >= 20 && f <= 20000 ? f : null; };
-  const xOf = f => PAD.l + Math.log(f / 20) / Math.log(1000) * ((lastTop ? lastTop.w : 0) - PAD.l - PAD.r);
-  const freqLow = () => st.lower !== 'ir';
-  function placeLine(cls, f) { document.querySelectorAll('.' + cls).forEach((el, k) => { el.hidden = f === null || !lastTop || st.mode === 'xover' || (k === 1 && !freqLow()); if (!el.hidden) el.style.left = xOf(f) + 'px'; }); }
-  function placeLock() { placeLine('xlock', st.lockF); if (st.curF) readCursor(st.curF); }
+  const xOf = (f, w) => PAD.l + Math.log(f / 20) / Math.log(1000) * (w - PAD.l - PAD.r);
+  const freqOn = id => id === 'top' || viewOf(id) !== 'ir';
+  function placeLine(cls, f) { document.querySelectorAll('.' + cls).forEach(el => { const cv = el.parentElement.querySelector('canvas'); el.hidden = f === null || !lastTop || st.mode === 'xover' || !freqOn(cv.id); if (!el.hidden) el.style.left = xOf(f, cv.clientWidth) + 'px'; }); }
+  function placeLock() { placeLine('xlock', st.lockF); syncBig(); if (st.curF) readCursor(st.curF); }
   function readCursor(f) {
-    st.curF = f; placeLine('xcur', f);
+    st.curF = f; if (f) st.lastF = f; placeLine('xcur', f); bigRead(f);
     const nm = $('ovList'); if (!nm.hidden && st.names) st.names.forEach((r, k) => { const b = nm.children[k] && nm.children[k].querySelector('b'); if (b) b.textContent = f === null || !isFinite(r.v[gi(f)]) ? '' : r.v[gi(f)].toFixed(1).replace('.', ',').replace('-', '−'); });
     if (!lastTop || f === null) { putText($('readout'), ''); return; }
     const i = gi(f), s = lastTop.series, v = x => x.toFixed(1).replace('.', ','), names = [['m', 'medição'], ['t', 'alvo'], ['p', 'prevista'], ['l', 'tempo real']].filter(([k]) => s[k] && isFinite(s[k][i]));
     const lam = 343 / f, lin = [`${fmtHz(f).replace('.', ',')} Hz · ${nota(f)} · onda de ${lam >= 1 ? v(lam) + ' m' : (lam * 100).toFixed(lam < 0.1 ? 1 : 0).replace('.', ',') + ' cm'}`, names.map(([k, n]) => `${n} ${v(s[k][i])}`).join('  ·  ') + (names.length ? ' dB' : '')];
-    if (lowRead) lin.push(lowRead(i));
-    if (st.lockF) { const j = gi(st.lockF), oct = Math.log2(f / st.lockF), k = s.l ? 'l' : s.m ? 'm' : null; lin.push(`fixo em ${fmtHz(st.lockF).replace('.', ',')} Hz: ${k ? `${k === 'l' ? 'tempo real' : 'medição'} ${v(s[k][j])} dB, Δ ${s[k][i] - s[k][j] >= 0 ? '+' : ''}${v(s[k][i] - s[k][j])} dB, ` : ''}${oct >= 0 ? '+' : ''}${oct.toFixed(2).replace('.', ',')} oitava`); }
+    for (const r of [lowReads.third, lowReads.bottom]) if (r) lin.push(r(i));
+    if (st.lockF) lin.push(lockTxt(f));
     putText($('readout'), lin.filter(Boolean).join('\n'));
   }
-  const cursorOn = id => st.mode !== 'xover' && (id === 'top' || freqLow());
+  function lockTxt(f) {
+    const i = gi(f), s = lastTop.series, v = x => x.toFixed(1).replace('.', ','), j = gi(st.lockF), oct = Math.log2(f / st.lockF), k = s.l ? 'l' : s.m ? 'm' : null; return `fixo em ${fmtHz(st.lockF).replace('.', ',')} Hz: ${k ? `${k === 'l' ? 'tempo real' : 'medição'} ${v(s[k][j])} dB, Δ ${s[k][i] - s[k][j] >= 0 ? '+' : ''}${v(s[k][i] - s[k][j])} dB, ` : ''}${oct >= 0 ? '+' : ''}${oct.toFixed(2).replace('.', ',')} oitava`;
+  }
+  const cursorOn = id => st.mode !== 'xover' && freqOn(id);
   const fixar = f => { if (f) { st.lockF = st.lockF && Math.abs(Math.log2(f / st.lockF)) < 0.03 ? null : f; placeLock(); } };
   const sayCursor = (cv, f) => { cv.setAttribute('aria-valuenow', Math.round(f)); cv.setAttribute('aria-valuetext', $('readout').textContent.replace(/k Hz/g, ' quilohertz').replace(/\n/g, '. ') || `${Math.round(f)} Hz`); };
-  for (const id of ['top', 'bottom']) {
-    $(id).addEventListener('mousemove', e => { if (st.mode === 'xover') return; readCursor(id === 'bottom' && !freqLow() ? null : cursF(e)); });
+  for (const id of ['third', 'top', 'bottom']) {
+    $(id).addEventListener('mousemove', e => { if (st.mode === 'xover') return; readCursor(freqOn(id) ? cursF(e) : null); });
     $(id).addEventListener('mouseleave', () => readCursor(null));
-    $(id).addEventListener('click', e => { if (!(e.ctrlKey || e.metaKey) || st.mode === 'xover' || (id === 'bottom' && !freqLow())) return; fixar(cursF(e)); });
+    $(id).addEventListener('click', e => { if (!(e.ctrlKey || e.metaKey) || st.mode === 'xover' || !freqOn(id)) return; fixar(cursF(e)); });
     // Teclado: setas andam 1/12 de oitava (Shift: 1 oitava), Home/End vão às pontas, Enter fixa o cursor
     $(id).addEventListener('keydown', e => {
       if (e.ctrlKey || e.metaKey || e.altKey || !cursorOn(id)) return;
@@ -735,7 +750,7 @@
   }, { passive: false });
   const resetY = () => { st[yKey()] = null; drawTop(); };
   $('top').addEventListener('dblclick', resetY);
-  $('zoomCtl').onclick = e => { const b = e.target.closest('button[data-z]'); if (b) ({ in: () => zoomY(0.8), out: () => zoomY(1.25), up: () => zoomY(1, 0.1), down: () => zoomY(1, -0.1), reset: resetY })[b.dataset.z](); };
+  $('zoomCtl').onclick = $('bigBar').onclick = e => { const b = e.target.closest('button[data-z]'); if (b) ({ in: () => zoomY(0.8), out: () => zoomY(1.25), up: () => zoomY(1, 0.1), down: () => zoomY(1, -0.1), reset: resetY })[b.dataset.z](); };
 
   // ---------------- Lista de medições ----------------
   function fillFcSelects() {
@@ -1292,6 +1307,7 @@
   let music = null; // { name, data: Float32Array, fs }
   const liveLabel = on => on ? ic('stop') + 'Desligar ' + (st.live ? srcName(st.live.kind) : 'tempo real') : ic('speaker') + ({ file: 'Tocar música e medir', none: 'Ouvir sinal externo' }[val('liveSrc')] || 'Ligar ruído rosa');
   function syncLiveUi() {
+    syncBig();
     if (!st.live) $('btnPink').innerHTML = liveLabel(false);
     $('btnReset').disabled = !st.live; $('dlyUp').disabled = $('dlyDn').disabled = !st.live;
     levelUi();
@@ -1414,7 +1430,7 @@
       L.coh = D.smooth(r.coh.map(v => 10 * Math.log10(v + 1e-12)), 12, G).map(v => Math.pow(10, v / 10));
       if (!st.y && L.n === 3) { const med = L.tf[gi(1000)]; st.y = [med - 35, med + 20]; }
     }
-    drawTop(); if (['rta', 'coh', 'ph', 'sg', 'cmp'].includes(st.lower)) drawBottom();
+    drawTop(); drawBottom(true);
   }
   // ---------------- Auto-EQ ----------------
   // Definição do Q do processador (ver qFactor em dsp.js). Só entra no cálculo quando não é a padrão; sem perfil, limita o Q digitado a 16, o teto mais comum
@@ -1788,15 +1804,19 @@
   $('exCopy').onclick = async () => { if (!needF()) return; await navigator.clipboard.writeText(D.exportAPO(st.filters, preamp())); toast('Filtros copiados no formato Equalizer APO.'); };
 
   // ---------------- Ligações de UI ----------------
+  let lowAntes = null;
   function syncTabs() {
+    if (st.third === st.lower) st.third = lowAntes && lowAntes !== st.lower ? lowAntes : st.lower === 'ir' ? 'ph' : 'ir'; // os dois nunca mostram a mesma vista
+    lowAntes = st.lower;
     $('lowerTabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === st.lower));
     let n = 0; $('lowCtl').querySelectorAll('[data-for]').forEach(e => { e.hidden = e.dataset.for !== st.lower; if (!e.hidden) n++; }); $('lowCtl').hidden = !n;
     $('irSch').disabled = val('irView') === 'lin'; if (!$('helpPop').hidden) renderHelp();
+    syncBig(); if (st.curF === null || st.curF === undefined) placeLine('xlock', st.lockF);
   }
   $('lowerTabs').onclick = e => { if (e.target.dataset.v) { st.lower = e.target.dataset.v; syncTabs(); drawBottom(); } };
   $('btnAudio').onclick = () => st.audio ? stopAudio() : startAudio().catch(audioError);
   $('btnDetect').onclick = () => detectDevices().catch(audioError);
-  $('bottom').addEventListener('click', e => { if (!e.ctrlKey && st.lower === 'ir' && st.mode !== 'xover') { st.irZoom = st.irZoom === false; drawBottom(); } });
+  for (const id of ['third', 'bottom']) $(id).addEventListener('click', e => { if (!e.ctrlKey && viewOf(id) === 'ir' && st.mode !== 'xover') { st.irZoom = st.irZoom === false; drawBottom(); } });
   $('btnFind').onclick = delayFinder;
   $('btnLevels').onclick = async () => { try { renderLevels($('lvlBox'), await checkLevels()); } catch (e) { toast('Checar níveis: ' + e.message, { err: true }); } };
   $('btnVuCheck').onclick = async () => { $('vuLvlBox').innerHTML = ''; try { renderLevels($('vuLvlBox'), await checkLevels()); } catch (e) { toast('Checar níveis: ' + e.message, { err: true }); } };
@@ -1859,9 +1879,9 @@
     phase: ['Fase das vias', 'Olhe só perto de cada corte, onde as duas vias tocam juntas. Linhas sobrepostas ali somam por inteiro; até 60° de diferença a perda é pequena; 120° não soma nada; 180° cancela. Longe do corte, uma via está bem mais baixa que a outra e a diferença de fase quase não importa. Um salto de +180 para −180 é só a volta da escala.'],
     ir: ['Impulso das vias', 'Mostra quando o som de cada via chega ao microfone, com a posição medida e a posição depois do delay calculado. Os picos não precisam ficar exatamente juntos: o filtro de corte também atrasa o som, mais nos graves, e o app acerta a fase no corte, que é o que define a soma. Pico para baixo indica polaridade invertida.'],
   };
-  const KEYS_XO = [['F', 'amplia os dois gráficos ou volta'], ['?', 'abre esta ajuda'], ['Esc', 'fecha painéis e avisos e sai da ampliação'], ['Ctrl/⌘ + Z', 'desfaz a exclusão enquanto o aviso está na tela']];
+  const KEYS_XO = [['F', 'amplia os gráficos ou volta'], ['?', 'abre esta ajuda'], ['Esc', 'fecha painéis e avisos e sai da ampliação'], ['Ctrl/⌘ + Z', 'desfaz a exclusão enquanto o aviso está na tela']];
   const KEYS = [['G', 'liga ou desliga o tempo real'], ['Espaço', 'captura a curva do tempo real'], ['V', 'recomeça a média'], ['L', 'procura o atraso (Delay finder)'], ['D', 'liga ou desliga o seguir atraso'], [', .', 'atraso −1 / +1 amostra'], ['+ −', 'nível do ruído rosa ou da música, 1 dB por toque'], ['C', 'mostra ou esconde a coerência'],
-    ['Q', 'compara com a medição ativa'], ['P', 'retém os picos do RTA'], ['X', 'mostra ou esconde o alvo'], ['Z', 'passa para a próxima medição'], ['1 a 8', 'troca o gráfico de baixo'], ['F', 'amplia os dois gráficos ou volta'], ['Ctrl + clique', 'fixa o cursor e mostra a diferença'], ['← →', 'com o foco no gráfico, move o cursor (Shift: 1 oitava); Enter fixa'], ['Ctrl/⌘ + Z', 'desfaz a exclusão enquanto o aviso está na tela'], ['Esc', 'fecha painéis e avisos, solta o cursor fixo e sai da ampliação'], ['?', 'abre esta ajuda']];
+    ['Q', 'compara com a medição ativa'], ['P', 'retém os picos do RTA'], ['X', 'mostra ou esconde o alvo'], ['Z', 'passa para a próxima medição'], ['1 a 8', 'troca o gráfico de baixo'], ['F', 'amplia os gráficos ou volta'], ['Ctrl + clique', 'fixa o cursor e mostra a diferença'], ['← →', 'com o foco no gráfico, move o cursor (Shift: 1 oitava); Enter fixa'], ['Ctrl/⌘ + Z', 'desfaz a exclusão enquanto o aviso está na tela'], ['Esc', 'fecha painéis e avisos, solta o cursor fixo e sai da ampliação'], ['?', 'abre esta ajuda']];
   function renderHelp() {
     const xo = st.mode === 'xover', T = xo ? LER_XO : LER;
     $('helpBody').innerHTML = (xo ? ['top', 'phase', 'ir'] : ['top', st.lower]).map(k => `<h3>${T[k][0]}</h3><p>${T[k][1]}</p>`).join('') + (xo ? '' : '<div class="hint">Troque a aba do gráfico de baixo para ler sobre os outros.</div>');
@@ -1872,21 +1892,98 @@
   function footOpen(on) { document.body.classList.toggle('footopen', on); $('btnFoot').setAttribute('aria-expanded', on); redraw(); const b = [...document.querySelectorAll('[data-foot]')].find(x => x.offsetParent); if (b) b.focus(); }
   document.querySelector('footer').addEventListener('click', e => { if (e.target.closest('[data-foot]')) footOpen(!document.body.classList.contains('footopen')); });
   // Gráficos ampliados: '' (normal), 'both', 'top' ou 'bottom'. Só muda o layout; não é salvo
-  const BIG = { both: 'os dois gráficos', top: 'o gráfico de cima', bottom: 'o gráfico de baixo' }, bigOf = () => document.body.dataset.big || '';
+  const BIG = { both: 'os gráficos', top: 'o gráfico de cima', bottom: 'o gráfico de baixo' }, bigOf = () => document.body.dataset.big || '';
   function bigButtons() {
     document.querySelectorAll('button[data-big]').forEach(b => {
-      const k = b.dataset.big, on = bigOf() === k, t = on ? 'Voltar ao tamanho normal' : k === 'both' && bigOf() ? 'Ver os dois gráficos' : `Ampliar ${BIG[k]}`;
-      b.innerHTML = ic(on ? 'min' : 'max') + (k === 'both' ? `<span class="lbl">${on ? 'Voltar' : bigOf() ? 'Ver os dois' : 'Ampliar'}</span>` : ''); b.title = t + (on ? ' (Esc)' : k === 'both' && !bigOf() ? ' (F)' : ''); b.setAttribute('aria-label', t);
+      const k = b.dataset.big, on = bigOf() === k, t = on ? 'Voltar ao tamanho normal' : k === 'both' && bigOf() ? 'Ver os outros gráficos' : `Ampliar ${BIG[k]}`;
+      b.innerHTML = ic(on ? 'min' : 'max') + (k === 'both' ? `<span class="lbl">${on ? 'Voltar' : bigOf() ? 'Ver os outros' : 'Ampliar'}</span>` : ''); b.title = t + (on ? ' (Esc)' : k === 'both' && !bigOf() ? ' (F)' : ''); b.setAttribute('aria-label', t);
     });
   }
   function setBig(k) {
     if (k === bigOf()) return;
+    if (k && !$('vuPop').hidden) showVu(false); // o botão que o fecha some com o cabeçalho
     if (k) { document.body.classList.remove('footopen'); document.querySelectorAll('[data-foot]').forEach(b => b.setAttribute('aria-expanded', false)); document.body.dataset.big = k; scrollTo(0, 0); } else delete document.body.dataset.big;
-    bigButtons(); redraw(); const f = document.activeElement; // o controle em foco pode ter sumido da tela
+    bigButtons(); syncBig(); redraw(); const f = document.activeElement; // o controle em foco pode ter sumido da tela
     if (f && f !== document.body && !f.offsetParent) [...document.querySelectorAll('button[data-big]')].find(b => b.offsetParent)?.focus();
   }
-  document.querySelector('main').addEventListener('click', e => { const b = e.target.closest('button[data-big]'); if (b) setBig(bigOf() === b.dataset.big ? '' : b.dataset.big); });
+  document.addEventListener('click', e => { const b = e.target.closest('button[data-big]'); if (b) setBig(bigOf() === b.dataset.big ? '' : b.dataset.big); });
   for (const e of [$('emMeasure'), $('emXoMeasure'), document.querySelector('.skip')]) e.addEventListener('click', () => setBig(''), true); // levam aos ajustes, que ficam escondidos
+  // Quais gráficos aparecem na ampliação e se a lista está aberta: preferência de tela, guardada no navegador
+  const big = { hide: innerHeight < 700 ? ['third'] : [], side: true }; try { Object.assign(big, JSON.parse(localStorage.getItem('aeqm.big') || '{}')); } catch (e) { /* fica o padrão */ }
+  const CHARTS = ['third', 'top', 'low'], bigVis = () => bigOf() === 'both' ? CHARTS.filter(k => !big.hide.includes(k)) : [bigOf() === 'bottom' ? 'low' : 'top'];
+  function bigStore() { try { localStorage.setItem('aeqm.big', JSON.stringify(big)); } catch (e) { /* só não guarda */ } syncBig(); redraw(); }
+  function toggleChart(k) {
+    const v = bigVis(), n = v.includes(k) ? v.filter(x => x !== k) : [...v, k]; if (!n.length) return;
+    big.hide = CHARTS.filter(x => !n.includes(x)); bigStore(); if (bigOf() !== 'both') setBig('both');
+  }
+  const xoLow = () => window.XO ? window.XO.lower : 'phase', setText = (e, t) => { if (e.textContent !== t) e.textContent = t; };
+  function syncBig() { // menus, botões e lista da ampliação acompanham o resto do app
+    if (!bigOf()) return;
+    const xo = st.mode === 'xover', opts = [...(xo ? $('xoLow') : $('lowerTabs')).querySelectorAll('button')].map(b => [b.dataset.v, b.textContent]), nome = v => (opts.find(o => o[0] === v) || ['', ''])[1];
+    const low = xo ? xoLow() : st.lower, third = xo ? (low === 'ir' ? 'phase' : 'ir') : st.third, vis = bigVis();
+    for (const [id, v] of [['lowSel', low], ['thirdSel', third]]) { const e = $(id), key = opts.map(o => o[0]).join(); if (e.dataset.key !== key) { e.dataset.key = key; e.innerHTML = opts.map(([a, b]) => `<option value="${a}">${b}</option>`).join(''); } e.value = v; }
+    document.body.dataset.hide = big.hide.join(' '); document.body.toggleAttribute('data-noside', !big.side);
+    $('bigBar').querySelectorAll('[data-chart]').forEach(b => { const k = b.dataset.chart, on = vis.includes(k); if (k !== 'top') setText(b, nome(k === 'low' ? low : third)); b.setAttribute('aria-pressed', on); b.title = on ? 'Esconder este gráfico' : 'Mostrar este gráfico'; });
+    $('bigBar').querySelector('[data-side]').setAttribute('aria-pressed', big.side);
+    document.querySelectorAll('[data-hide-chart]').forEach(b => { b.disabled = vis.length < 2; });
+    $('bbLock').setAttribute('aria-pressed', !!st.lockF); setText($('bbLock'), st.lockF ? 'Soltar cursor' : 'Fixar cursor'); $('bbLock').title = st.lockF ? 'Solta o cursor fixo' : 'Fixa o cursor na última frequência lida e mostra a diferença (Ctrl + clique no gráfico)';
+    const L = st.live; $('bbCap').disabled = !(L && L.hasRef); $('bbReset').disabled = !L; $('bbCap').title = L ? 'Captura a curva do tempo real (Espaço)' : 'Precisa do tempo real ligado (tecla G)'; $('bbReset').title = L ? 'Recomeça a média do tempo real (V)' : 'Precisa do tempo real ligado (tecla G)';
+    if ($('bbSm').innerHTML !== $('smView').innerHTML) $('bbSm').innerHTML = $('smView').innerHTML; $('bbSm').value = val('smView');
+    let n = 0; $('thirdCtl').querySelectorAll('[data-for]').forEach(e => { e.hidden = e.dataset.for !== st.third; if (!e.hidden) n++; }); $('thirdCtl').hidden = !n;
+    $('thirdCtl').querySelectorAll('[data-src]').forEach(e => { const o = $(e.dataset.src); if (o.type === 'button') setText(e, o.textContent); else if (o.type === 'checkbox') e.checked = o.checked; else { if (e.options.length !== o.options.length || o.id === 'cmpRef') e.innerHTML = o.innerHTML; e.value = o.value; } e.disabled = o.disabled; });
+  }
+  // As opções do gráfico extra são cópias das do gráfico de baixo: mexer numa muda a outra
+  for (const e of $('lowCtl').children) { const c = e.cloneNode(true); for (const x of [c, ...c.querySelectorAll('[id]')]) if (x.id) { x.dataset.src = x.id; x.removeAttribute('id'); } $('thirdCtl').append(c); }
+  $('thirdCtl').addEventListener('change', e => { const o = $(e.target.dataset.src); if (!o) return; if (o.type === 'checkbox') o.checked = e.target.checked; else o.value = e.target.value; o.dispatchEvent(new Event('change', { bubbles: true })); });
+  $('thirdCtl').addEventListener('click', e => { if (e.target.dataset.src === 'irZoomBtn') { $('irZoomBtn').click(); syncBig(); } });
+  $('lowSel').onchange = $('thirdSel').onchange = e => {
+    const v = e.target.value; if (st.mode === 'xover') { window.XO.toggleLower(); syncBig(); return; }
+    if (e.target.id === 'lowSel') st.lower = v; else if (v === st.lower) { st.lower = st.third; st.third = v; } else st.third = v;
+    syncTabs(); drawBottom();
+  };
+  document.addEventListener('click', e => {
+    const c = e.target.closest('[data-hide-chart]'), t = e.target.closest('[data-chart]'); if (c || t) toggleChart(c ? c.dataset.hideChart : t.dataset.chart);
+    if (e.target.closest('[data-side]')) { big.side = !big.side; bigStore(); }
+    if ((c || e.target.closest('.bigside [data-side]')) && !document.activeElement.offsetParent) $('bigBar').querySelector(c ? `[data-chart=${c.dataset.hideChart}]` : '[data-side]').focus(); // o botão clicado sumiu
+  });
+  $('bbCap').onclick = () => cap.click(); $('bbReset').onclick = resetLive;
+  $('bbLock').onclick = () => { if (st.lockF) { st.lockF = null; placeLock(); bigRead(null); } else fixar(st.lastF || 1000); bigRead(st.curF ?? null); };
+  $('bbSm').onchange = e => { $('smView').value = e.target.value; $('smView').dispatchEvent(new Event('change', { bubbles: true })); };
+  // Lista de medições ao lado dos gráficos. Os cliques passam pela lista do painel, para as duas fazerem o mesmo
+  function renderSide() {
+    if (!bigOf() || st.mode === 'xover') return;
+    const s = lastTop.series, el = $('bigList'), ms = st.meas.filter(m => !foraDaSala(m) || m.id === st.active);
+    const fx = [['t', 'Alvo', C.target, [6, 4]], ['p', 'Prevista', C.pred, PRED_DASH], ['l', 'Tempo real', '#ffffff', null]].filter(r => s[r[0]]);
+    const key = JSON.stringify([isLight(), st.active, ms.map(m => [m.id, rowName(m), m.color, shown(m), dashOf(m)]), fx.map(r => r[0])]); if (el.dataset.key === key) return; el.dataset.key = key;
+    const a = document.activeElement, foco = el.contains(a) && [a.closest('.br').dataset.k, a.tagName];
+    const linha = (k, nome, cor, dash, on) => { const d = document.createElement('div'); d.className = 'br' + (on ? ' on' : ''); d.dataset.k = k; d.innerHTML = `<svg width="22" height="4" aria-hidden="true"><path d="M0 2H22" stroke="${ink(cor)}" stroke-width="${on ? 3 : 2}" stroke-dasharray="${(dash || []).join(' ')}"/></svg><span class="bn fx"></span><b></b>`; d.querySelector('.bn').textContent = nome; return d; };
+    el.replaceChildren(...ms.map(m => {
+      const on = m.id === st.active, d = linha(m.id, '', m.color, dashOf(m), on), cb = document.createElement('input'), b = document.createElement('button'), clica = q => { const x = $('mList').querySelector(`[data-mid="${m.id}"] [data-a="${q}"]`); if (x) x.click(); };
+      cb.type = 'checkbox'; cb.checked = shown(m); cb.disabled = foraDaSala(m); cb.setAttribute('aria-label', `Mostrar "${m.name}" e incluir na média`); cb.title = 'mostrar / incluir na média'; cb.onchange = () => clica('ver');
+      b.type = 'button'; b.className = 'bn'; b.textContent = rowName(m); b.setAttribute('aria-pressed', on); b.title = on ? 'Medição ativa' : 'Tornar ativa'; b.onclick = () => clica('ativa');
+      d.prepend(cb); d.querySelector('.bn').replaceWith(b); return d;
+    }), ...(fx.length && ms.length ? [Object.assign(document.createElement('div'), { className: 'bsep' })] : []), ...fx.map(r => linha(r[0], r[1], r[2], r[3], false)));
+    if (!el.children.length) el.innerHTML = '<div class="hint">Nenhuma medição ainda.</div>';
+    if (foco) { const e = [...el.children].find(x => x.dataset.k === foco[0])?.querySelector(foco[1]); if (e) e.focus(); }
+  }
+  // Leitura grande: no cursor ou, sem ele, no cursor fixo
+  function bigRead(f) {
+    if (!bigOf() || st.mode === 'xover' || !lastTop) return;
+    const g = f ?? st.lockF ?? null, i = g === null ? 0 : gi(g), s = lastTop.series, L = st.live, m = activeMeas(), n = (x, d = 1) => (+x.toFixed(d) === 0 ? (0).toFixed(d) : x.toFixed(d)).replace('-', '−').replace('.', ','), ok = x => g !== null && Number.isFinite(x);
+    const db = L ? L.tf && L.tf[i] : lastTop.m && lastTop.m[i], dv = db - lastTop.target[i], co = L ? L.coh : m && m.coh, tol = num('tTol');
+    if (lastTop.ph === undefined && g !== null) { // calculada uma vez por desenho
+      const p = L ? L.ph : phaseOf(m), sv = smoothArg(val('smView')); lastTop.ph = null;
+      if (p) { const mag = L ? L.tf : D.cxDb(p.re, p.im); let mx = -1e9; G.forEach((x, k) => { if (x >= 20 && x <= 20000) mx = Math.max(mx, mag[k]); }); lastTop.ph = { cx: L || !sv ? p : D.smoothCx(p.re, p.im, sv, G), mag, mx }; }
+    }
+    const P = lastTop.ph, ph = P && P.mag[i] >= P.mx - 40 && !(co && co[i] < num('cohBlank')) ? Math.atan2(P.cx.im[i], P.cx.re[i]) * 180 / Math.PI : NaN;
+    const hz = g === null ? '—' : g < 1000 ? `${g < 100 ? n(g) : Math.round(g)} Hz` : `${n(g / 1000, 2)} kHz`;
+    putText($('kF'), hz); putText($('kFl'), g === null ? 'frequência' : `${nota(g)}${f === null ? ' · cursor fixo' : ''}`); putText($('kMl'), L ? 'tempo real' : 'medição');
+    putText($('kM'), ok(db) ? n(db) + ' dB' : '—'); putText($('kD'), ok(dv) ? (dv > 0.05 ? '+' : '') + n(dv) + ' dB' : '—'); $('kD').classList.toggle('far', ok(dv) && tol > 0 && Math.abs(dv) > tol);
+    putText($('kP'), ok(ph) ? n(ph, 0) + '°' : '—'); putText($('kC'), ok(co && co[i]) ? n(co[i], 2) : '—');
+    const mais = g === null ? ['Passe o mouse sobre um gráfico para ler os valores.'] : [lowReads.third, lowReads.bottom].map(r => r ? r(i) : '').filter(t => t && !/^(fase|coerência) /.test(t));
+    if (g !== null && f !== null && st.lockF) mais.unshift(lockTxt(f)); putText($('kX'), mais.join('\n'));
+    for (const d of $('bigList').children) { const b = d.querySelector('b'); if (!b) continue; const k = d.dataset.k, r = s[k] || (st.names || []).find(x => String(x.id) === k)?.v; putText(b, r && ok(r[i]) ? n(r[i]) : ''); }
+  }
   bigButtons();
   $('btnHelp').onclick = () => showHelp($('helpPop').hidden);
   $('helpClose').onclick = () => { showHelp(false); $('btnHelp').focus(); };
@@ -1899,7 +1996,7 @@
     const t = e.target; if (t.closest && t.closest('input:not([type=checkbox]), select, textarea, [contenteditable]')) return;
     if (e.key === ' ' && t.closest && t.closest('button, summary, a, input, [role=dialog]')) return; // espaço continua acionando o controle em foco
     const k = e.key.toLowerCase(), tabs = [...$('lowerTabs').querySelectorAll('button')];
-    if (bigOf() === 'top' && (k === 'q' || /^[1-8]$/.test(k))) setBig('both'); // o atalho troca o gráfico de baixo: mostra os dois
+    if (bigOf() && !bigVis().includes('low') && (k === 'q' || /^[1-8]$/.test(k))) toggleChart('low'); // o atalho troca o gráfico de baixo: mostra-o
     const act = { f: () => setBig(bigOf() ? '' : 'both'), g: () => { setSig('live'); $('btnPink').click(); }, ' ': () => st.live && cap.click(), v: resetLive, l: () => st.audio && delayFinder(), d: () => { flip('dlyTrack'); toast('Seguir o atraso: ' + (val('dlyTrack') ? 'ligado' : 'desligado')); }, ',': () => nudge(-1), '.': () => nudge(1), '+': () => stepLevel(1), '=': () => stepLevel(1), '-': () => stepLevel(-1),
       c: () => { st.show.coh = !st.show.coh; buildLegend(); drawTop(); }, x: () => { st.show.target = !st.show.target; buildLegend(); drawTop(); }, p: () => { flip('rtaPeak'); toast('Reter picos: ' + (val('rtaPeak') ? 'ligado' : 'desligado')); },
       q: () => { if (st.active === null) return; fillFcSelects(); $('cmpRef').value = String(st.active); st.lower = 'cmp'; syncTabs(); drawBottom(); },
@@ -2002,7 +2099,7 @@
   ['maxF', 'maxCut', 'maxBoost'].forEach(id => $(id).addEventListener('change', () => { applyProc(); save(); }));
 
   // ---------------- API para o módulo de crossover (xover.js) ----------------
-  window.AEQ = { ink, isLight, ic, FONT, chartTitle, menos, curProc: () => curProc(), ask, firPanel, st, D, G, $, val, num, toast, setStatus, sleep, download, fmtHz, COLORS, C, PAD, setupCanvas, freqAxes, curve,
+  window.AEQ = { titleW, syncBig, ink, isLight, ic, FONT, chartTitle, menos, curProc: () => curProc(), ask, firPanel, st, D, G, $, val, num, toast, setStatus, sleep, download, fmtHz, COLORS, C, PAD, setupCanvas, freqAxes, curve,
     targetOpts, computeTarget, quality, checkLevels, renderLevels, measDb, addMeasurement, recordSweeps, processSweep, redraw, renderList, save, draftOk, simulate: { applyBq, fftConv },
     get audio() { return st.audio; }, activeMeas };
   function setMode(mode) {
@@ -2279,12 +2376,13 @@
     const xo = document.body.classList.contains('xo');
     $('top').setAttribute('aria-label', xo ? 'Gráfico de magnitude das vias e da soma' : `Gráfico de magnitude, 20 Hz a 20 kHz${curvas.length ? ': ' + curvas.join(', ') : ''}`);
     const vis = document.querySelector('#lowerTabs button.on');
-    for (const id of ['top', 'bottom']) { // com cursor, o gráfico é um controle deslizante de frequência; sem cursor, uma imagem
+    for (const id of ['third', 'top', 'bottom']) { // com cursor, o gráfico é um controle deslizante de frequência; sem cursor, uma imagem
       const c = $(id), on = cursorOn(id); c.setAttribute('role', on ? 'slider' : 'img');
       if (on) { c.tabIndex = 0; c.setAttribute('aria-valuemin', 20); c.setAttribute('aria-valuemax', 20000); if (!c.hasAttribute('aria-valuenow')) { c.setAttribute('aria-valuenow', 1000); c.setAttribute('aria-valuetext', '1000 Hz'); } }
       else ['tabindex', 'aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'aria-valuetext'].forEach(a => c.removeAttribute(a));
     }
     $('bottom').setAttribute('aria-label', xo ? ($('xoLow').dataset.v === 'ir' ? 'Gráfico do impulso das vias' : 'Gráfico de fase das vias') : `Gráfico de baixo: ${txt(vis) || 'fase'}`);
+    $('third').setAttribute('aria-label', `Gráfico extra: ${txt($('thirdSel').selectedOptions[0] || vis)}`);
   }
   let a11yAgendado = false;
   const a11yAgenda = () => { if (!a11yAgendado) { a11yAgendado = true; requestAnimationFrame(() => { a11yAgendado = false; a11yPass(); }); } };
