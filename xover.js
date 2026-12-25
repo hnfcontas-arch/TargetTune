@@ -624,11 +624,11 @@
     $('emptyXo').hidden = raws.some(Boolean);
   }
   let lowerView = 'phase';
-  function toggleLower() { lowerView = lowerView === 'phase' ? 'ir' : 'phase'; const b = $('xoLow'); b.dataset.v = lowerView; b.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === lowerView)); drawBottom(); }
+  function toggleLower() { lowerView = lowerView === 'phase' ? 'ir' : 'phase'; const b = $('xoLow'); b.dataset.v = lowerView; b.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === lowerView)); A.syncBig(); drawBottom(); }
   $('bottom').addEventListener('click', () => { if (A.st.mode === 'xover') toggleLower(); });
   $('xoLow').onclick = e => { const v = e.target.dataset.v; if (e.target.matches('button') && v !== lowerView) toggleLower(); };
-  function drawImpulses() {
-    const { ctx, w, h } = A.setupCanvas($('bottom')), PAD = A.PAD, ar = arrivals(res ? 0 : cur);
+  function drawImpulses(cv) {
+    const { ctx, w, h } = A.setupCanvas(cv), PAD = A.PAD, ar = arrivals(res ? 0 : cur);
     ctx.fillStyle = '#16181d'; ctx.fillRect(0, 0, w, h); ctx.font = '11px ' + FONT; ctx.fillStyle = A.C.axis; ctx.textAlign = 'left';
     const list = ar ? ar.list.filter(x => x.ir) : [];
     if (list.length < 2) { ctx.textAlign = 'center'; ctx.fillText(ar ? 'O impulso só fica guardado enquanto a página está aberta: meça as vias de novo para vê-lo. Os atrasos indicados continuam valendo.' : 'Impulso das vias: meça pelo menos 2 vias.', w / 2, h / 2); return; }
@@ -658,11 +658,15 @@
     });
     ctx.restore(); ctx.fillStyle = A.C.axis; ctx.textAlign = 'left';
     A.chartTitle(ctx, `Impulso das vias — linha cheia: chegada medida${res ? ' · tracejada: depois do delay calculado' : ''} · picos separados por ${fmtMs(ar.spread)} ms (informativo)`, PAD.l + 4, 18);
-    if (!ar.sameSession) { ctx.fillStyle = '#f25f5c'; ctx.fillText('Atenção: vias medidas em sessões diferentes, a comparação de tempo não vale', PAD.l + 4, 32); }
+    if (!ar.sameSession) { ctx.fillStyle = '#f25f5c'; ctx.fillText('Atenção: vias medidas em sessões diferentes, a comparação de tempo não vale', PAD.l + 4 + A.titleW(ctx), A.titleW(ctx) ? 36 : 32); }
   }
-  function drawBottom() {
-    if (lowerView === 'ir') return drawImpulses();
-    const { ctx, w, h } = A.setupCanvas($('bottom'));
+  function drawBottom() { // o gráfico extra (só na ampliação) mostra a outra vista
+    if ($('bottom').offsetParent) drawLow($('bottom'), lowerView);
+    if ($('third').offsetParent) drawLow($('third'), lowerView === 'ir' ? 'phase' : 'ir');
+  }
+  function drawLow(cv, view) {
+    if (view === 'ir') return drawImpulses(cv);
+    const { ctx, w, h } = A.setupCanvas(cv);
     const { X, Y } = A.freqAxes(ctx, w, h, -180, 180, 90, v => A.menos(v) + '°', '');
     ctx.font = '11px ' + FONT; ctx.fillStyle = A.C.axis; ctx.textAlign = 'left';
     A.chartTitle(ctx, res ? 'Fase de cada via após o ajuste. Fases sobrepostas no corte = soma coerente.' : 'Fase de cada via (após calcular)', 56, 22);
@@ -723,7 +727,7 @@
   }
 
   // ---------------- Inicialização ----------------
-  window.XO = { drawTop, drawBottom, get result() { return res; }, render: () => { renderSetup(); render(); },
+  window.XO = { drawTop, drawBottom, toggleLower, get lower() { return lowerView; }, get result() { return res; }, render: () => { renderSetup(); render(); },
     // projeto: estado do questionário + resultado do cálculo (salvar / abrir / novo)
     getState: () => ({ xo, res }),
     advChanged: () => { const d = XO_DEFAULT(), P = proc(); return (xo.xoTarget === 'room') + (xo.slopes !== d.slopes) + (xo.delayRange !== ENV[xo.env].delay && !(P && xo.delayRange === P.delayMax)) + (xo.peqMax !== d.peqMax) + (xo.maxBoost !== d.maxBoost) + (xo.asym === false) + !xo.allowInvert
