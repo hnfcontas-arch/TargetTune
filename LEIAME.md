@@ -42,6 +42,12 @@ Dois gráficos, um embaixo do outro, no mesmo eixo de frequência:
   - Têm fase: medições por sweep, capturas do ruído rosa feitas a partir desta versão e arquivos importados com coluna de fase. Arquivos só de magnitude e médias de posições não têm fase, e o gráfico diz isso em vez de inventar uma.
 - Abas do gráfico de baixo: Fase, Impulso, RTA, Espectrograma, Coerência, Comparar, Filtros e Qualidade. O botão **Como ler**, no topo da janela, explica a aba aberta e lista os atalhos.
 
+## Novidades da versão 1.42.0
+Medições, filtros e crossover são calculados como antes.
+- **Versão em inglês.** O TargetTune tem pacotes em inglês para Windows e Mac, com manual próprio. As duas versões abrem os mesmos projetos; instalar uma substitui a outra.
+- **Licença MIT e autoria.** O programa é software livre, criado por Helthon Neves Farias. O aviso aparece em *Como ler* e nos pacotes.
+- Para quem mexe no código: a versão em inglês é gerada por `node ferramentas/ingles.js` a partir do português e do dicionário `ingles/textos.json`. Texto novo sem tradução é acusado por `node ferramentas/ingles.js --conferir`.
+
 ## Novidades da versão 1.41.0
 Só a tela ampliada mudou. Medições, filtros e crossover são calculados como antes.
 - **Leitura grande no topo (modo Sala).** Frequência, nível, desvio do alvo, fase e coerência no cursor, em lugar fixo. O desvio fica âmbar quando passa da tolerância do alvo. Sem o mouse no gráfico, mostra o cursor fixo.

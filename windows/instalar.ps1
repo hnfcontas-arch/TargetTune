@@ -28,6 +28,8 @@ try {
   if (-not (Test-Path -LiteralPath $icone)) { $icone = Join-Path $env:SystemRoot 'System32\SndVol.exe' }
   $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'TargetTune'
   New-Item -ItemType Directory -Force -Path $menu | Out-Null
+  # trocar de idioma: tira o atalho de desinstalação da outra versão
+  foreach ($n in 'Desinstalar TargetTune.lnk', 'Uninstall TargetTune.lnk') { Remove-Item -LiteralPath (Join-Path $menu $n) -Force -ErrorAction SilentlyContinue }
 
   function Atalho($arquivo, $alvo, $argumentos, $desc) {
     $l = $ws.CreateShortcut($arquivo)

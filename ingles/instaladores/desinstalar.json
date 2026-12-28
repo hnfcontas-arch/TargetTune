@@ -1,0 +1,9 @@
+{
+ "arquivo": "windows/desinstalar.ps1",
+ "trocas": {
+  "Remover o TargetTune deste computador?`n`nAs medições que estão só no navegador continuam lá, mas sem o programa você não as abre. Se quiser guardá-las, abra o app antes e use 💾 Salvar.": "Remove TargetTune from this computer?`n`nMeasurements stored only in the browser stay there, but you cannot open them without the program. To keep them, open the app first and use Save.",
+  "'TargetTune removido.'": "'TargetTune removed.'",
+  "Não consegui remover tudo:": "Could not remove everything:",
+  "Apague a pasta $destino manualmente.": "Delete the folder $destino manually."
+ }
+}

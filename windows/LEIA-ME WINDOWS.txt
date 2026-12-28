@@ -39,3 +39,6 @@ DESINSTALAR
 - Antes, salve os projetos que quiser guardar (💾 Salvar).
 
 O manual completo está em app\LEIAME.md (abre no Bloco de Notas).
+
+Autor: Helthon Neves Farias
+Licença: MIT (gratuito; veja LICENSE)

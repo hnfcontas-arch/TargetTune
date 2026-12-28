@@ -1,0 +1,36 @@
+TargetTune for macOS 13 or later (Apple Silicon and Intel)
+==========================================================
+
+No need to install Python or anything else. It uses your default browser (Chrome, Edge or Safari).
+
+INSTALL
+1. Open the .dmg file and drag TargetTune to the Applications folder.
+2. Open TargetTune from the Applications folder.
+3. The first time, macOS blocks it, because the app is not signed with a paid Apple account:
+   - click OK (or Done) in the warning;
+   - open System Settings > Privacy & Security;
+   - scroll down to the message about TargetTune and click "Open Anyway";
+   - confirm with your Mac password or Touch ID.
+   This happens only the first time. Do it only if you downloaded the app from the official page:
+   https://github.com/hnfcontas-arch/TargetTune/releases
+4. The app offers to create a Desktop shortcut.
+
+HOW IT WORKS
+- The app starts a small local server that only this computer can access (http://localhost:8765) and opens the page in the browser.
+- Keep TargetTune open in the Dock while you use it. Quitting (Cmd+Q) stops the server.
+- If you close the page, click the Dock icon to open it again.
+- On the first measurement, the browser asks to use the microphone: click Allow.
+
+UPDATE OR CHANGE LANGUAGE
+- Quit TargetTune and drag the new version to Applications, replacing the old one. Your measurements are kept.
+- The English and Portuguese versions replace each other and open the same project files.
+
+WHERE MEASUREMENTS ARE STORED
+- The current session is stored in the browser you use.
+- To keep it for good or move it to another computer, use Save (creates an .aeqm.json file) and Open.
+
+UNINSTALL
+- Save the projects you want to keep, quit the app and move TargetTune (Applications) and the Desktop shortcut to the Trash.
+
+Author: Helthon Neves Farias
+License: MIT (free; see LICENSE)

@@ -1,0 +1,11 @@
+{
+ "arquivo": "windows/instalar.ps1",
+ "trocas": {
+  "Arquivos do app não encontrados em $origem. Extraia o .zip inteiro antes de instalar.": "App files not found in $origem. Extract the whole .zip before installing.",
+  "'Medidor acústico, EQ de sala e crossover'": "'Acoustic measurement, room EQ and crossover'",
+  "(Join-Path $menu 'Desinstalar TargetTune.lnk')": "(Join-Path $menu 'Uninstall TargetTune.lnk')",
+  "'Remove o TargetTune'": "'Removes TargetTune'",
+  "TargetTune instalado.`n`nAtalhos criados na Área de Trabalho e no Menu Iniciar.`nPasta: $destino`n`nAbrir agora?": "TargetTune installed.`n`nShortcuts created on the Desktop and in the Start Menu.`nFolder: $destino`n`nOpen it now?",
+  "A instalação não terminou:": "The installation did not finish:"
+ }
+}

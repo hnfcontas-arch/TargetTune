@@ -1,0 +1,45 @@
+TargetTune for Windows 10 and 11
+================================
+
+No need to install Python, Node or anything else. It uses Microsoft Edge and PowerShell, which come with Windows.
+
+BEFORE EXTRACTING
+1. Right-click the .zip > Properties > check "Unblock" (if shown) > OK.
+   This avoids the "file downloaded from the internet" warnings.
+2. Right-click > Extract All. Do not run the files from inside the .zip.
+
+INSTALL (recommended)
+- Double-click "Install.bat".
+- It installs for your user only, without administrator rights, in:
+  %LOCALAPPDATA%\Programs\TargetTune
+- It creates the "TargetTune" shortcut on the Desktop and in the Start Menu.
+- If Windows shows "Windows protected your PC", click "More info" > "Run anyway".
+- To update, run the Install.bat of the new version. Your measurements are kept.
+- The English and Portuguese versions replace each other and open the same project files.
+
+USE WITHOUT INSTALLING
+- Double-click "Open without installing.bat" (the extracted folder must stay where it is).
+
+HOW IT WORKS
+- The shortcut starts a small local server that only this computer can access (http://127.0.0.1:8765) and opens the app in an Edge window.
+- The server is needed because the browser only allows the microphone and the audio interface on pages served this way.
+- It stops by itself after 2 hours without use. If the page does not reload, open it from the shortcut again.
+- On the first measurement, Edge asks to use the microphone: click Allow.
+
+WHERE MEASUREMENTS ARE STORED
+- The current session is stored in Edge (for this Windows user).
+- To keep it for good or move it to another computer, use Save (creates an .aeqm.json file) and Open.
+
+AUDIO INTERFACE (Behringer UMC22)
+- On Windows, install the Behringer driver for the UMC22 if the sound fails or stutters.
+- In Settings > System > Sound, set the UMC22 to 48 kHz (device Properties), the same as the app.
+- Microphone (ECM999) on input 1 with +48V on and Direct Monitor off.
+
+UNINSTALL
+- Start Menu > TargetTune > "Uninstall TargetTune".
+- Before that, save the projects you want to keep.
+
+The full manual is in app\MANUAL.md (opens in Notepad).
+
+Author: Helthon Neves Farias
+License: MIT (free; see LICENSE)

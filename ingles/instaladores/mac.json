@@ -1,0 +1,23 @@
+{
+ "arquivo": "mac/TargetTune.swift",
+ "trocas": {
+  "\"Arquivo não encontrado\"": "\"File not found\"",
+  "\"O TargetTune está incompleto\", \"Baixe o instalador de novo e arraste o TargetTune para a pasta Aplicativos.\"": "\"TargetTune is incomplete\", \"Download the installer again and drag TargetTune to the Applications folder.\"",
+  "\"Servidor local do TargetTune\"": "\"TargetTune local server\"",
+  "\"Abrir no navegador\"": "\"Open in browser\"",
+  "\"Instale o TargetTune antes de usar\"": "\"Install TargetTune before using it\"",
+  "\"Arraste o TargetTune para a pasta Aplicativos e abra por lá.\"": "\"Drag TargetTune to the Applications folder and open it from there.\"",
+  "\"Usar sem instalar\"": "\"Use without installing\"",
+  "withTitle: \"Encerrar\")": "withTitle: \"Quit\")",
+  "\"O TargetTune não abriu\", \"A porta \\(porta) está ocupada por outro programa. Feche-o e abra o TargetTune de novo.\"": "\"TargetTune could not open\", \"Port \\(porta) is in use by another program. Close it and open TargetTune again.\"",
+  "\"Criar um atalho na Mesa?\"": "\"Create a Desktop shortcut?\"",
+  "\"O TargetTune também fica na pasta Aplicativos. Deixe-o aberto enquanto usa a página no navegador: ao encerrar, a página para de carregar.\"": "\"TargetTune is also in the Applications folder. Keep it open while you use the page in the browser: when you quit it, the page stops loading.\"",
+  "\"Criar atalho\"": "\"Create shortcut\"",
+  "\"Agora não\"": "\"Not now\"",
+  "\"Já existe um item TargetTune na Mesa\", \"Nada foi alterado.\"": "\"There is already a TargetTune item on the Desktop\", \"Nothing was changed.\"",
+  "\"Não consegui criar o atalho\"": "\"Could not create the shortcut\"",
+  "\"Sobre o TargetTune\"": "\"About TargetTune\"",
+  "\"Criar atalho na Mesa\"": "\"Create Desktop shortcut\"",
+  "\"Encerrar TargetTune\"": "\"Quit TargetTune\""
+ }
+}
