@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- Só roda script do próprio app: texto vindo de projeto ou medição de terceiros nunca vira código. blob: é o módulo de captura de áudio; o sha256 é o do script do tema, logo abaixo (testes/projeto-hostil-1.42.js confere). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: 'sha256-maCRFmdKgNK+KgCAT1gOqwx3LMx0lYiwb37LYO8gKeU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#16181d">
 <meta name="color-scheme" content="dark light">

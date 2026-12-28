@@ -2246,7 +2246,8 @@ Calculate anyway?`)) return;
   const packer = (k, v) => v instanceof Float64Array ? { __t: 'f64', d: b64(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength)) }
     : v instanceof Float32Array ? { __t: 'f32', d: b64(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength)) }
     : v instanceof Uint8Array ? { __t: 'u8', d: b64(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength)) } : v;
-  const unpacker = (k, v) => v && typeof v === 'object' && v.__t && TYPED[v.__t] ? new TYPED[v.__t](unb64(v.d)) : v;
+  const unpacker = (k, v) => typeof v === 'string' ? v.replace(/</g, '‹') // arquivo de terceiros: nome de medição não pode virar HTML
+    : v && typeof v === 'object' && v.__t && TYPED[v.__t] ? new TYPED[v.__t](unb64(v.d)) : v;
   const safeName = n => (n || '').trim().replace(/[\\/:*?"<>|]+/g, '-').replace(/\.aeqm(\.json)?$|\.json$/i, '') || 'project';
   function projectData() {
     const settings = {}; SETTINGS.forEach(id => settings[id] = val(id));

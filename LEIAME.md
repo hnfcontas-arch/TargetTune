@@ -46,6 +46,7 @@ Dois gráficos, um embaixo do outro, no mesmo eixo de frequência:
 Medições, filtros e crossover são calculados como antes.
 - **Versão em inglês.** O TargetTune tem pacotes em inglês para Windows e Mac, com manual próprio. As duas versões abrem os mesmos projetos; instalar uma substitui a outra.
 - **Licença MIT e autoria.** O programa é software livre, criado por Helthon Neves Farias. O aviso aparece em *Como ler* e nos pacotes.
+- **Segurança ao abrir projetos de outras pessoas.** Um arquivo de projeto adulterado podia executar código na página do app. Agora só roda código do próprio TargetTune, e textos do arquivo não viram mais HTML.
 - Para quem mexe no código: a versão em inglês é gerada por `node ferramentas/ingles.js` a partir do português e do dicionário `ingles/textos.json`. Texto novo sem tradução é acusado por `node ferramentas/ingles.js --conferir`.
 
 ## Novidades da versão 1.41.0
