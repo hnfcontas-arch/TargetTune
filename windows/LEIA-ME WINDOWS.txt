@@ -41,4 +41,5 @@ DESINSTALAR
 O manual completo está em app\LEIAME.md (abre no Bloco de Notas).
 
 Autor: Helthon Neves Farias
-Licença: MIT (gratuito; veja LICENSE)
+Licença: MIT + Commons Clause (veja LICENSE)
+Uso gratuito, inclusive em trabalhos pagos. Vender o programa exige licença comercial do autor.

@@ -413,4 +413,4 @@ In Ways mode, F, ?, Esc and Ctrl/⌘ + Z work. The shortcuts can be turned off i
 
 Version history: see LEIAME.md (in Portuguese)
 
-Author: Helthon Neves Farias · MIT License (see LICENSE)
+Author: Helthon Neves Farias · MIT + Commons Clause license: free to use, including in paid work; selling the program requires a paid license (see LICENSE)

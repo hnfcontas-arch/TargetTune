@@ -84,7 +84,9 @@ The `en` folder is generated from the Portuguese source and the dictionaries in 
 ## Author and license
 Created by **Helthon Neves Farias**. Copyright © 2026 Helthon Neves Farias.
 
-Free software under the [MIT License](LICENSE): you may use, modify and distribute it, including commercially, as long as you keep the copyright notice and the license text.
+Licensed under [MIT + Commons Clause](LICENSE). You may use, modify and distribute it free of charge, including as a tool in paid work, as long as you keep the copyright notice and the license text. **You may not sell the program**, copies or modified versions of it, or access to it: that requires a paid [commercial license](https://github.com/hnfcontas-arch) from the author. The source code is public, but this is not an open source license.
+
+Version 1.42.0 was released under the MIT License; the condition above applies from 1.42.1 on.
 
 ---
 REW, Smaart, Open Sound Meter and the processor names belong to their owners. TargetTune is independent and has no affiliation with them.

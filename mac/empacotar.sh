@@ -34,7 +34,7 @@ cat > "$c/Info.plist" <<P
 <key>CFBundleShortVersionString</key><string>$versao</string>
 <key>CFBundleVersion</key><string>$versao</string>
 <key>CFBundleDevelopmentRegion</key><string>$idioma</string>
-<key>NSHumanReadableCopyright</key><string>© 2026 Helthon Neves Farias · MIT</string>
+<key>NSHumanReadableCopyright</key><string>© 2026 Helthon Neves Farias · MIT + Commons Clause</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
 <key>NSHighResolutionCapable</key><true/>

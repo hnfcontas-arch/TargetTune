@@ -1531,7 +1531,7 @@
  "<button data-pos=\"{0}\" class=\"{1}\" aria-pressed=\"{2}\" title=\"Posição {3}: {4} de {5} vias medidas\">{6}{7}</button>": "<button data-pos=\"{0}\" class=\"{1}\" aria-pressed=\"{2}\" title=\"Position {3}: {4} of {5} ways measured\">{6}{7}</button>",
  "<button data-posadd title=\"Acrescentar uma posição\" aria-label=\"Acrescentar uma posição\">+</button>": "<button data-posadd title=\"Add a position\" aria-label=\"Add a position\">+</button>",
  "· <b title=\"Índice de qualidade da medição\" style=\"color:{0}\">{1}/100</b>": "· <b title=\"Measurement quality index\" style=\"color:{0}\">{1}/100</b>",
- "TargetTune 1.42.0 · © 2026 Helthon Neves Farias · software livre, licença MIT": "TargetTune 1.42.0 · © 2026 Helthon Neves Farias · free software, MIT License",
+ "TargetTune 1.42.1 · © 2026 Helthon Neves Farias · gratuito, licença MIT + Commons Clause": "TargetTune 1.42.1 · © 2026 Helthon Neves Farias · free of charge, MIT + Commons Clause license",
  "/,?0+$/": "/\\.?0+$/",
  "/,0$/": "/\\.0$/",
  "html:faixa": "range",

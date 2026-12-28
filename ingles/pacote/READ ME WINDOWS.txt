@@ -42,4 +42,5 @@ UNINSTALL
 The full manual is in app\MANUAL.md (opens in Notepad).
 
 Author: Helthon Neves Farias
-License: MIT (free; see LICENSE)
+License: MIT + Commons Clause (see LICENSE)
+Free to use, including in paid work. Selling the program requires a commercial license from the author.

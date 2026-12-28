@@ -33,4 +33,5 @@ UNINSTALL
 - Save the projects you want to keep, quit the app and move TargetTune (Applications) and the Desktop shortcut to the Trash.
 
 Author: Helthon Neves Farias
-License: MIT (free; see LICENSE)
+License: MIT + Commons Clause (see LICENSE)
+Free to use, including in paid work. Selling the program requires a commercial license from the author.

@@ -42,6 +42,10 @@ Dois gráficos, um embaixo do outro, no mesmo eixo de frequência:
   - Têm fase: medições por sweep, capturas do ruído rosa feitas a partir desta versão e arquivos importados com coluna de fase. Arquivos só de magnitude e médias de posições não têm fase, e o gráfico diz isso em vez de inventar uma.
 - Abas do gráfico de baixo: Fase, Impulso, RTA, Espectrograma, Coerência, Comparar, Filtros e Qualidade. O botão **Como ler**, no topo da janela, explica a aba aberta e lista os atalhos.
 
+## Novidades da versão 1.42.1
+Só a licença mudou. O programa funciona como na 1.42.0.
+- **Licença MIT + Commons Clause.** O uso continua gratuito, inclusive em trabalhos pagos. Vender o programa passa a exigir licença comercial do autor. A 1.42.0 foi publicada sob a licença MIT.
+
 ## Novidades da versão 1.42.0
 Medições, filtros e crossover são calculados como antes.
 - **Versão em inglês.** O TargetTune tem pacotes em inglês para Windows e Mac, com manual próprio. As duas versões abrem os mesmos projetos; instalar uma substitui a outra.

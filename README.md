@@ -98,7 +98,9 @@ Os projetos salvos (`*.aeqm.json`) ficam no seu computador e não entram no repo
 ## Autor e licença
 Criado por **Helthon Neves Farias**. Copyright © 2026 Helthon Neves Farias.
 
-Software livre sob a [licença MIT](LICENSE): você pode usar, modificar e distribuir, inclusive comercialmente, desde que mantenha o aviso de autoria e o texto da licença.
+Licença [MIT + Commons Clause](LICENSE). Você pode usar, modificar e distribuir de graça, inclusive como ferramenta em trabalhos pagos, desde que mantenha o aviso de autoria e o texto da licença. **Não pode vender o programa**, nem cópias, versões modificadas ou acesso a ele: para isso é preciso uma [licença comercial](https://github.com/hnfcontas-arch), paga ao autor. O código é público, mas esta não é uma licença de código aberto.
+
+A versão 1.42.0 foi publicada sob a licença MIT; a condição acima vale a partir da 1.42.1.
 
 ---
 REW, Smaart, Open Sound Meter e os nomes dos processadores pertencem aos seus donos. O TargetTune é independente e não tem vínculo com eles.
