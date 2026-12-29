@@ -278,9 +278,11 @@ Step 2, **Pink noise** tab.
 It appears on the chart, live and for the active measurement, with the bad ranges, an amber strip at the bottom of the chart and the most likely cause (delay, noise in the lows or reference). Curves with low coherence get a warning sign in the list. The limit is the **Minimum coherence (0–1)** of the quality criteria (0.7). To turn it off, uncheck **Warn about low coherence** in step 2.
 
 ### SPL meter
-Step 2, Measure. It shows the volume in dB(A) or dB(C), Slow or Fast, with average (Leq), maximum and time. Without calibration, the value appears in dBFS: it is useful for comparing, but it is not the real volume.
+The level is always visible at the top of the screen, next to the input meters, in both modes. **Click it** to open the display: a large number in dB(A) or dB(C), Slow, Fast or Leq, with average, maximum and time. The expand button shows it full screen, to read from a distance (Esc goes back). In the expanded charts, use the **SPL** button in the bottom bar.
 
-To calibrate, turn the audio on and choose under **Calibrate with**:
+Without calibration, the value appears in dBFS: it is useful for comparing, but it is not the real volume.
+
+To calibrate, turn the audio on, click the level at the top, then **Calibration**, and choose under **Calibrate with**:
 - **94 dB calibrator** or **114 dB calibrator** (recommended): fit the microphone, turn the calibrator on and click **Calibrate**. The tone must be 1 kHz.
 - **Sound level meter in dB(A)** or **Sound level meter in dB(C)**: turn on pink noise, place the meter next to the microphone, type its reading and click **Calibrate**. The error of the sound level meter is passed on to the app.
 

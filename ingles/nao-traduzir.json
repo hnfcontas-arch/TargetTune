@@ -528,7 +528,6 @@
 "sec-proc":null,
 "medir":null,
 "sec-sig":null,
-"sec-spl":null,
 "analisar":null,
 "sec-meas":null,
 "sec-smaart":null,
@@ -762,5 +761,11 @@
 "/^demo/i":null,
 "/<option value=\"auto\"[^<]*<\\/option>/":null,
 "/(\\d),(\\d)/g":null,
-"/[\\s,;]+/":null
+"/[\\s,;]+/":null,
+ "SPL": null,
+ " Fast": null,
+ " Leq": null,
+ " Slow": null,
+ "{0} dBFS({1})": null,
+ "{0} dB SPL": null
 }

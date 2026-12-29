@@ -149,7 +149,14 @@
   .item button { min-width:28px; min-height:28px; padding:1px 6px; font-size:var(--font-sm); } .item .det.has { color:var(--acc); border-color:var(--acc); }
   .mdet { display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:8px; margin-top:-2px; border:1px solid var(--line); border-radius:var(--radius-sm); } .mdet .full { grid-column:1/3; } .mdet textarea { display:block; width:100%; margin-top:4px; resize:vertical; font:inherit; color:var(--tx); background:var(--panel2); border:1px solid var(--color-border-strong); border-radius:var(--radius-sm); padding:5px 6px; box-sizing:border-box; } .mdet input { flex:1; min-width:0; }
   .splbig { display:flex; align-items:baseline; justify-content:center; gap:6px; font-variant-numeric:tabular-nums; } .splbig b { font-size:44px; line-height:1.1; font-weight:650; } .splbig span { color:var(--mut); }
-  .splrow { display:flex; gap:6px; } .splrow span { flex:1; background:var(--panel2); border-radius:var(--radius-sm); padding:5px 8px; } .splrow small { display:block; color:var(--mut); } .splrow b { font-size:var(--font-lg); font-variant-numeric:tabular-nums; } #splInfo.bad { color:var(--warn); } #splBox [hidden] { display:none !important; }
+  .splrow { display:flex; gap:6px; } .splrow span { flex:1; background:var(--panel2); border-radius:var(--radius-sm); padding:5px 8px; } .splrow small { display:block; color:var(--mut); } .splrow b { font-size:var(--font-lg); font-variant-numeric:tabular-nums; } #splInfo.bad { color:var(--warn); }
+  .splbtn { min-height:0; flex:none; display:flex; align-items:baseline; gap:4px; padding:4px 8px; background:transparent; border-color:var(--line); white-space:nowrap; font-variant-numeric:tabular-nums; } .splbtn b { min-width:38px; text-align:right; font-size:var(--font-lg); font-weight:650; } .splbtn span { font-size:var(--font-xs); color:var(--mut); }
+  .splopt { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 10px; align-items:center; } .splopt > :nth-child(odd) { color:var(--mut); } .splopt b { font-weight:600; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+  #splCalBox { display:grid; gap:10px; padding-top:10px; border-top:1px solid var(--line); } #splCalBox > .hint { grid-column:auto; }
+  @media (min-width:901px) and (max-width:1200px) { header h1 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); } } /* o nível precisa caber ao lado do VU */ #splPop [hidden], #splCalBox[hidden] { display:none !important; }
+  /* placar em tela cheia, para ler de longe */
+  #splPop[data-full] { inset:0; width:auto; max-height:none; border:0; border-radius:0; padding:14px 24px 24px; align-content:space-between; } #splPop[data-full] .splbig b { font-size:min(27vw, 48vh); line-height:1; } #splPop[data-full] .splbig span { font-size:min(4vw, 8vh); }
+  #splPop[data-full] .splrow span { text-align:center; } #splPop[data-full] .splrow b { font-size:min(5vw, 9vh); } #splPop[data-full] > .hint { text-align:center; } #splPop[data-full] :is(.splopt, #splCalBox, #btnSplCfg) { display:none !important; }
   footer { grid-column:1; border-top:1px solid var(--line); background:var(--panel); max-height:max(29vh, 212px); overflow:auto; }
   .eqbar { display:flex; gap:8px; align-items:center; padding:6px 12px; flex-wrap:wrap; background:var(--panel); }
   .eqbar .count { color:var(--mut); font-variant-numeric:tabular-nums; } .eqbar .ftools { margin-left:auto; display:flex; gap:8px; }
@@ -360,6 +367,7 @@
     <button id="btnVu" class="vubtn" type="button" aria-expanded="false" aria-controls="vuPop" aria-label="Microphone and reference levels" title="Microphone (M) and reference (R) levels. Click to open the panel">
       <span class="vurow"><span>M</span><span class="leds" data-vu="mic"></span></span><span class="vurow"><span>R</span><span class="leds" data-vu="ref"></span></span>
     </button>
+    <button id="btnSpl" class="splbtn" type="button" aria-expanded="false" aria-controls="splPop" aria-label="SPL meter and calibration" title="SPL meter. Click to open the display and the calibration"><b id="splMini">—</b><span id="splMiniU">SPL</span></button>
   </div>
   <div class="seg modeseg" id="modeTabs" role="group" aria-label="Work mode"><button data-m="room" class="on">Room / EQ</button><button data-m="xover">Ways / Crossover</button></div>
   <div class="hright">
@@ -441,7 +449,7 @@
   <button type="button" id="bbCap" class="room-only"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg>Capture</button><button type="button" id="bbReset" class="room-only">Reset average</button><button type="button" id="bbLock" class="room-only" aria-pressed="false">Lock cursor</button>
   <label class="room-only">Smoothing <select id="bbSm"></select></label><i class="bv room-only"></i>
   <div class="g" role="group" aria-label="Magnitude scale"><button type="button" data-z="down" title="Moves the curves up on screen. Does not change the measurement">dB +</button><button type="button" data-z="up" title="Moves the curves down on screen. Does not change the measurement">dB −</button><button type="button" data-z="in" title="Zoom in (Shift + mouse wheel)">Zoom +</button><button type="button" data-z="out" title="Zoom out (Shift + mouse wheel)">Zoom −</button><button type="button" data-z="reset" title="Back to automatic scale (double-click on the chart)">Auto</button></div><i class="bv"></i>
-  <div class="g" role="group" aria-label="What is shown on screen"><button type="button" data-side class="room-only">List</button><button type="button" data-chart="third"></button><button type="button" data-chart="top">Magnitude</button><button type="button" data-chart="low"></button></div>
+  <div class="g" role="group" aria-label="What is shown on screen"><button type="button" data-side class="room-only">List</button><button type="button" data-chart="third"></button><button type="button" data-chart="top">Magnitude</button><button type="button" data-chart="low"></button><button type="button" id="bbSpl" aria-pressed="false">SPL</button></div>
   <button type="button" class="bigbtn" data-big="both"></button>
 </div>
 
@@ -572,23 +580,6 @@
       <input type="file" id="musicIn" accept="audio/*" hidden>
       <div class="hint pn-only" id="srcInfo"></div>
       <div class="hint pn-only">With pink noise on, the top chart shows the real-time response (stronger where coherence is high) and the bottom one shows RTA or coherence. Use <b>Capture</b> to store the curve.</div>
-    </div>
-  </details>
-
-  <details class="room-only" id="sec-spl">
-    <summary><h3>SPL meter</h3></summary>
-    <div id="splBox">
-      <div class="splbig full"><b id="splNow">—</b><span id="splUnit">dB(A)</span></div>
-      <label class="f" for="splW">Weighting</label><select id="splW"><option value="A" selected>A (perceived loudness)</option><option value="C">C (includes lows)</option></select>
-      <label class="f" for="splT">Response</label><select id="splT"><option value="slow" selected>Slow (1 s)</option><option value="fast">Fast (125 ms)</option></select>
-      <div class="splrow full"><span><small id="splLeqN">LAeq</small><b id="splLeq">—</b></span><span><small>Maximum</small><b id="splMax">—</b></span><span><small>Time</small><b id="splSec">—</b></span></div>
-      <button id="btnSplZero" type="button" class="full" title="Restarts the average (Leq), the maximum and the time">Reset Leq and maximum</button>
-      <div class="hint" id="splInfo">Turn the audio on in step 1 to measure.</div>
-      <label class="f" for="splRef">Calibrate with</label><select id="splRef"><option value="94" selected>94 dB calibrator</option><option value="114">114 dB calibrator</option><option value="A">Sound level meter in dB(A)</option><option value="C">Sound level meter in dB(C)</option></select>
-      <label class="f" for="splRead" id="splReadLbl" hidden>Its reading (dB)</label><div class="row" id="splReadRow" hidden><input id="splRead" type="number" min="30" max="140" step="0.1" placeholder="e.g. 85" style="flex:1"></div>
-      <div class="hint" id="splHow"></div>
-      <button id="btnSplCal" type="button" disabled>Calibrate</button><button id="btnSplClr" type="button" hidden>Remove calibration</button>
-      <div class="hint">For guidance only. It does not replace a certified sound level meter for reports or inspections.</div>
     </div>
   </details>
 
@@ -792,18 +783,35 @@
   <div class="hint xo-only">In Ways mode, check the levels with the button of each way: it uses the right output and sweep range for the driver.</div>
   <div id="vuLvlBox" class="room-only"></div>
 </div>
+<div class="vupop" id="splPop" role="dialog" aria-label="SPL meter" hidden>
+  <div class="vuhead"><b>SPL meter</b><span class="row"><button id="splFull" type="button" aria-pressed="false"></button><button id="splClose" type="button" aria-label="Close SPL meter">✕</button></span></div>
+  <div class="splbig"><b id="splNow">—</b><span id="splUnit">dB(A)</span></div>
+  <div class="splrow"><span><small id="splLeqN">LAeq</small><b id="splLeq">—</b></span><span><small>Maximum</small><b id="splMax">—</b></span><span><small>Time</small><b id="splSec">—</b></span></div>
+  <div class="hint" id="splInfo">Turn the audio on in step 1 to measure.</div>
+  <div class="splopt"><label for="splW">Weighting</label><select id="splW"><option value="A" selected>A (perceived loudness)</option><option value="C">C (includes lows)</option></select>
+    <label for="splT">Large number</label><select id="splT"><option value="slow" selected>Slow (1 s)</option><option value="fast">Fast (125 ms)</option><option value="leq">Leq (average since reset)</option></select></div>
+  <div class="row"><button id="btnSplZero" type="button" title="Restarts the average (Leq), the maximum and the time">Reset</button><button id="btnSplCfg" type="button" aria-expanded="false" aria-controls="splCalBox">Calibration</button></div>
+  <div id="splCalBox" hidden>
+    <div class="splopt"><span>Input</span><b id="splIn">—</b><span>Level now</span><b id="splRaw">—</b><span>0 dBFS equals</span><b id="splOff">—</b>
+      <label for="splRef">Calibrate with</label><select id="splRef"><option value="94" selected>94 dB calibrator</option><option value="114">114 dB calibrator</option><option value="A">Sound level meter in dB(A)</option><option value="C">Sound level meter in dB(C)</option></select>
+      <label for="splRead" id="splReadLbl" hidden>Its reading (dB)</label><input id="splRead" type="number" min="30" max="140" step="0.1" placeholder="e.g. 85" hidden></div>
+    <div class="hint" id="splHow"></div>
+    <div class="row"><button id="btnSplCal" class="pri" type="button" disabled>Calibrate</button><button id="btnSplClr" type="button" hidden>Remove calibration</button></div>
+    <div class="hint">For guidance only. It does not replace a certified sound level meter for reports or inspections.</div>
+  </div>
+</div>
 <div class="vupop helppop" id="helpPop" role="dialog" aria-label="How to read the charts, and shortcuts" hidden>
   <div class="vuhead"><b>How to read the charts</b><button id="helpClose" type="button" aria-label="Close help">✕</button></div>
   <div id="helpBody"></div>
   <div class="vuhead"><b id="helpKeysT">Shortcuts</b><label class="row"><input type="checkbox" id="keysOn" checked>enabled</label></div>
   <div class="keys" id="helpKeys"></div>
-  <div class="hint">TargetTune 1.42.1 · © 2026 Helthon Neves Farias · free of charge, MIT + Commons Clause license</div>
+  <div class="hint">TargetTune 1.43.0 · © 2026 Helthon Neves Farias · free of charge, MIT + Commons Clause license</div>
 </div>
 <input type="file" id="fileIn"accept=".txt,.csv,.frd,.cal" hidden>
 <dialog class="ask" id="ask" aria-labelledby="askTitle" aria-describedby="askText"><h2 id="askTitle"></h2><p id="askText"></p><div class="row" id="askBtns"></div></dialog>
 <div class="toast" id="toast"><span id="toastMsg" role="status"></span><button id="toastUndo" type="button" hidden>Undo</button><button id="toastAct" type="button" hidden></button><button id="toastX" type="button" aria-label="Close notice">✕</button></div>
-<script src="dsp.js?v=1.42.1-en"></script>
-<script src="app.js?v=1.42.1-en"></script>
-<script src="xover.js?v=1.42.1-en"></script>
+<script src="dsp.js?v=1.43.0-en"></script>
+<script src="app.js?v=1.43.0-en"></script>
+<script src="xover.js?v=1.43.0-en"></script>
 </body>
 </html>

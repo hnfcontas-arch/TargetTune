@@ -1186,7 +1186,7 @@
     }
     putAttr($('btnVu'), 'aria-label', 'Microphone and reference levels' + (ruins.length ? '. Problem: ' + ruins.join(' ') : ''));
   }
-  function showVu(on) { $('vuPop').hidden = !on; $('btnVu').setAttribute('aria-expanded', on); drawVu(); }
+  function showVu(on) { if (on) showSpl(false); $('vuPop').hidden = !on; $('btnVu').setAttribute('aria-expanded', on); drawVu(); }
   $('btnVu').onclick = () => showVu($('vuPop').hidden);
   $('vuClose').onclick = () => { showVu(false); $('btnVu').focus(); };
   $('btnVuZero').onclick = () => { if (st.audio) vuReset(st.audio); drawVu(); };
@@ -1210,15 +1210,35 @@
     const c = a.splRun; if (c) { c.M.add(m); c.raw.push(Float32Array.from(m)); c.pk = Math.max(c.pk, pk); const r = c.M.read(c.w); if (r) c.lv.push(r); }
   }
   let splT0 = 0;
-  function drawSpl() {
-    if (performance.now() - splT0 < 200 || !$('splBox').offsetParent) return; splT0 = performance.now();
-    const a = st.audio, c = splCal(), w = val('splW'), r = a && a.spl ? a.spl.read(w) : null, off = c ? c.off : 0, f = v => v < -150 ? '—' : n1(v + off).replace('-', '−');
-    putText($('splNow'), r ? f(val('splT') === 'fast' ? r.fast : r.slow) : '—'); putText($('splUnit'), (c || !a ? 'dB' : 'dBFS') + `(${w})`);
-    putText($('splLeqN'), `L${w}eq`); putText($('splLeq'), r ? f(r.leq) : '—'); putText($('splMax'), r ? f(val('splT') === 'fast' ? r.max : r.maxS) : '—');
+  function drawSpl() { // número pequeno no cabeçalho (sempre) e placar (quando aberto)
+    if (performance.now() - splT0 < 200) return; splT0 = performance.now();
+    const a = st.audio, c = splCal(), w = val('splW'), t = val('splT'), r = a && a.spl ? a.spl.read(w) : null, off = c ? c.off : 0, f = v => v < -150 ? '—' : n1(v + off).replace('-', '−');
+    const now = r ? f(t === 'fast' ? r.fast : t === 'leq' ? r.leq : r.slow) : '—', un = (c || !a ? 'dB' : 'dBFS') + `(${w})`;
+    putText($('splMini'), now); putText($('splMiniU'), !a ? 'SPL' : c ? un : 'dBFS');
+    if ($('splPop').hidden) return;
+    putText($('splNow'), now); putText($('splUnit'), un + { fast: ' Fast', leq: ' Leq', slow: ' Slow' }[t]);
+    putText($('splLeqN'), `L${w}eq`); putText($('splLeq'), r ? f(r.leq) : '—'); putText($('splMax'), r ? f(t === 'fast' ? r.max : r.maxS) : '—');
     const s = r ? Math.floor(r.sec) : 0; putText($('splSec'), r ? (s >= 3600 ? Math.floor(s / 3600) + ':' : '') + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0') : '—');
     putText($('splInfo'), !a ? 'Turn the audio on in step 1 to measure.' : a.splClip ? 'The input clipped: Leq and maximum are below the real value. Lower the gain, recalibrate and reset.' : c ? `Calibrated on ${c.date} (${c.how}). Valid only with the same interface gain.` : 'No calibration: the value is relative (dBFS), not the real sound level.');
     $('splInfo').classList.toggle('bad', !!(a && (a.splClip || !c))); $('btnSplCal').disabled = !a || !!a.splRun; $('btnSplClr').hidden = !c;
+    putText($('splIn'), a ? `${$('inDev').selectedOptions[0]?.textContent || 'Microphone'} · channel ${+a.inKey.split('|').pop() + 1}` : '—');
+    putText($('splRaw'), r && r.slow > -150 ? `${db1(r.slow)} dBFS(${w})` : '—'); putText($('splOff'), c ? `${db1(c.off)} dB SPL` : 'not calibrated');
   }
+  function splFullUi(on) { $('splPop').toggleAttribute('data-full', on); const b = $('splFull'), t = on ? 'Back to normal size' : 'Full-screen display'; b.innerHTML = ic(on ? 'min' : 'max'); b.title = t; b.setAttribute('aria-label', t); b.setAttribute('aria-pressed', on); }
+  function showSpl(on) {
+    if (on) { showVu(false); splT0 = 0; } else splFullUi(false);
+    $('splPop').hidden = !on; $('btnSpl').setAttribute('aria-expanded', on); $('bbSpl').setAttribute('aria-pressed', on); drawSpl();
+  }
+  const splBack = () => [$('btnSpl'), $('bbSpl')].find(b => b.offsetParent)?.focus(); // o botão visível: cabeçalho ou barra da ampliação
+  $('btnSpl').onclick = $('bbSpl').onclick = () => showSpl($('splPop').hidden);
+  $('splClose').onclick = () => { showSpl(false); splBack(); };
+  $('splFull').onclick = () => splFullUi(!$('splPop').hasAttribute('data-full'));
+  $('btnSplCfg').onclick = () => { const on = $('splCalBox').hidden; $('splCalBox').hidden = !on; $('btnSplCfg').setAttribute('aria-expanded', on); };
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || $('splPop').hidden || $('ask').open) return; e.stopImmediatePropagation();
+    if ($('splPop').hasAttribute('data-full')) { splFullUi(false); return; }
+    const dentro = $('splPop').contains(document.activeElement); showSpl(false); if (dentro) splBack();
+  });
   // Calibra com um calibrador acústico (tom de 1 kHz em 94 ou 114 dB) ou copiando a leitura de um decibelímetro
   async function splCalibrate() {
     const a = st.audio, ref = val('splRef'), tone = /^\d+$/.test(ref), w = ref === 'C' ? 'C' : 'A', lido = parseFloat($('splRead').value);
@@ -1240,10 +1260,10 @@
     setStatus(`SPL calibrated: full scale ${n1(off)} dB`); toast('SPL calibrated. Don\'t touch the interface gain anymore; if you do, calibrate again.');
   }
   function splReset() { const a = st.audio; if (a && a.spl) { a.spl.reset(); a.splClip = false; } splT0 = 0; drawSpl(); }
-  const splRefUi = () => { const t = /^\d+$/.test(val('splRef')); $('splReadRow').hidden = $('splReadLbl').hidden = t; putText($('splHow'), t ? 'Fit the microphone in the calibrator, turn it on and click Calibrate. It must be a 1 kHz tone.' : 'Turn on pink noise, place the sound level meter next to the microphone, enter what it shows (Slow response) and click Calibrate. Any error in the sound level meter carries over here.'); };
+  const splRefUi = () => { const t = /^\d+$/.test(val('splRef')); $('splRead').hidden = $('splReadLbl').hidden = t; putText($('splHow'), t ? 'Fit the microphone in the calibrator, turn it on and click Calibrate. It must be a 1 kHz tone.' : 'Turn on pink noise, place the sound level meter next to the microphone, enter what it shows (Slow response) and click Calibrate. Any error in the sound level meter carries over here.'); };
   $('btnSplCal').onclick = () => splCalibrate().catch(e => { setStatus('SPL not calibrated'); toast('SPL not calibrated: ' + e.message, { err: true }); });
   $('btnSplClr').onclick = () => { if (st.audio && confirm('Remove the SPL calibration of this input?')) { delete SPLC[st.audio.inKey]; splSave(); splReset(); } };
-  $('btnSplZero').onclick = splReset; $('splRef').addEventListener('change', splRefUi); for (const id of ['splW', 'splT']) $(id).addEventListener('change', () => { splT0 = 0; drawSpl(); });
+  splFullUi(false); $('btnSplZero').onclick = splReset; $('splRef').addEventListener('change', splRefUi); for (const id of ['splW', 'splT']) $(id).addEventListener('change', () => { splT0 = 0; drawSpl(); });
   const concat = arr => { const n = arr.reduce((s, x) => s + x.length, 0), o = new Float64Array(n); let k = 0; for (const x of arr) { o.set(x, k); k += x.length; } return o; };
 
   // --- Sweep ---
@@ -1321,7 +1341,7 @@
     const b = await a.ctx.decodeAudioData(await file.arrayBuffer()), n = Math.min(b.length, b.sampleRate * 600), d = new Float32Array(n); let pk = 0;
     for (let c = 0; c < b.numberOfChannels; c++) { const x = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] += x[i] / b.numberOfChannels; }
     for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(d[i])); if (!(pk > 0)) throw new Error('the file is silent.');
-    for (let i = 0; i < n; i++) d[i] *= 0.5 / pk; // mesmo pico do ruído rosa
+    for (let i = 0; i < n; i++) d[i] *= 0.5 / pk; // pico em −6 dBFS
     music = { name: file.name, data: d, fs: b.sampleRate };
   }
   function startLive() {
@@ -2129,7 +2149,7 @@ Calculate anyway?`)) return;
   const STEPS = {
     room: [
       { id: 'equip', t: 'Equipment', secs: ['sec-audio', 'sec-gen', 'sec-mic', 'sec-proc'] },
-      { id: 'medir', t: 'Measure', secs: ['sec-sig', 'sec-spl'] },
+      { id: 'medir', t: 'Measure', secs: ['sec-sig'] },
       { id: 'analisar', t: 'Analyze', secs: ['sec-meas', 'sec-smaart', 'sec-q', 'sec-crit'] },
       { id: 'corrigir', t: 'Correct', secs: ['sec-target', 'sec-autoeq'] },
       { id: 'exportar', t: 'Export and check', secs: ['sec-export', 'sec-verify', 'sec-check'] },

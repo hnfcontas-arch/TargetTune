@@ -53,7 +53,7 @@
     }
     return x;
   }
-  // Ruído rosa periódico (loop perfeito), banda 20 Hz – 20 kHz, normalizado em pico.
+  // Ruído rosa periódico (loop perfeito), banda 20 Hz – 20 kHz, com pico em −3 dBFS (RMS perto de −17 dBFS; o sweep tem −3).
   function pinkNoise(fs, n = 1 << 18, seed = 12345) {
     let s = seed; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
     const re = new Float64Array(n), im = new Float64Array(n);
@@ -64,7 +64,7 @@
     }
     fft(re, im, true);
     let pk = 0; for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(re[i]));
-    const out = new Float32Array(n); for (let i = 0; i < n; i++) out[i] = re[i] / pk * 0.5;
+    const out = new Float32Array(n); for (let i = 0; i < n; i++) out[i] = re[i] / pk * Math.SQRT1_2;
     return out;
   }
 
