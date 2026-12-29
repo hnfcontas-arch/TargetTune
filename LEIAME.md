@@ -42,6 +42,11 @@ Dois gráficos, um embaixo do outro, no mesmo eixo de frequência:
   - Têm fase: medições por sweep, capturas do ruído rosa feitas a partir desta versão e arquivos importados com coluna de fase. Arquivos só de magnitude e médias de posições não têm fase, e o gráfico diz isso em vez de inventar uma.
 - Abas do gráfico de baixo: Fase, Impulso, RTA, Espectrograma, Coerência, Comparar, Filtros e Qualidade. O botão **Como ler**, no topo da janela, explica a aba aberta e lista os atalhos.
 
+## Novidades da versão 1.42.0
+- **Medidor de SPL no topo da tela, nos dois modos.** O nível aparece sempre ao lado do VU. Clique nele para abrir o placar, com número grande, Leq, máximo e tempo. O botão de ampliar mostra o placar em tela cheia, para ler de longe. Nos gráficos ampliados, use o botão **SPL** da barra de baixo.
+- **Calibração do SPL** agora fica no botão *Calibração* do placar. Mostra a entrada em uso, o nível atual e a quantos dB SPL equivale 0 dBFS. Saiu do passo 2; as calibrações já feitas continuam valendo.
+- **Ruído rosa 3 dB mais forte** com o mesmo nível de saída: pico em −3 dBFS, RMS perto de −17 dBFS. O sweep não mudou e continua cerca de 14 dB acima em RMS, porque o ruído tem picos bem maiores que a média. **Baixe o nível ao voltar para o sweep** se você o subiu para o ruído. A diferença não altera a curva do tempo real.
+
 ## Novidades da versão 1.41.0
 Só a tela ampliada mudou. Medições, filtros e crossover são calculados como antes.
 - **Leitura grande no topo (modo Sala).** Frequência, nível, desvio do alvo, fase e coerência no cursor, em lugar fixo. O desvio fica âmbar quando passa da tolerância do alvo. Sem o mouse no gráfico, mostra o cursor fixo.
@@ -200,10 +205,10 @@ O índice de qualidade só olhava a coerência dentro da faixa do Auto-EQ. Uma c
 
 ## Novidades da versão 1.26.0
 
-### Medidor de SPL (passo 2, Medir)
-Mostra o volume em dB(A) ou dB(C), Slow ou Fast, com média (Leq), máximo e tempo. Sem calibração, o valor aparece em dBFS: serve para comparar, mas não é o volume real.
+### Medidor de SPL (no topo da tela)
+Mostra o volume em dB(A) ou dB(C), Slow, Fast ou Leq, com média, máximo e tempo. Sem calibração, o valor aparece em dBFS: serve para comparar, mas não é o volume real.
 
-Para calibrar, ative o áudio e escolha em **Calibrar com**:
+Para calibrar, ative o áudio, clique no nível no topo, depois em **Calibração**, e escolha em **Calibrar com**:
 - **Calibrador de 94 ou 114 dB** (recomendado): encaixe o microfone, ligue o calibrador e clique em *Calibrar*. O tom precisa ser de 1 kHz.
 - **Decibelímetro**: ligue o ruído rosa, ponha o aparelho ao lado do microfone, digite a leitura dele e clique em *Calibrar*. O erro do decibelímetro passa para o app.
 
