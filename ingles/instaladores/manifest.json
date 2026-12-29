@@ -1,0 +1,7 @@
+{
+ "arquivo": "manifest.webmanifest",
+ "trocas": {
+  "Medidor acústico, EQ de sala e crossover": "Acoustic measurement, room EQ and crossover",
+  "\"lang\": \"pt-BR\"": "\"lang\": \"en\""
+ }
+}

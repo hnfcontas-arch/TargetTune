@@ -316,6 +316,6 @@ Só apresentação: nenhum cálculo, limite, cor de curva ou texto de interpreta
   - **Sincronia:** `syncBig()` atualiza menus e botões; `renderSide()` a lista, cujos cliques passam por `#mList`; `bigRead()` os valores.
 - `aside` e `footer` são `position:relative` para conter os textos `.sr`.
 
-## Medidor de SPL (v1.42)
+## Medidor de SPL (v1.43)
 - `#btnSpl` no cabeçalho mostra o nível sempre; `#splPop` é o placar (mesmo `.vupop` do VU, um fecha o outro). `data-full` = tela cheia, número em `vw`/`vh`.
 - A calibração (`#splCalBox`) abre dentro do placar, sem modal: é preciso ver o nível e ligar o ruído rosa enquanto calibra.

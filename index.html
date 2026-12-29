@@ -2,10 +2,13 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<!-- Só roda script do próprio app: texto vindo de projeto ou medição de terceiros nunca vira código. blob: é o módulo de captura de áudio; o sha256 é o do script do tema, logo abaixo (testes/projeto-hostil-1.42.js confere). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: 'sha256-maCRFmdKgNK+KgCAT1gOqwx3LMx0lYiwb37LYO8gKeU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#16181d">
 <meta name="color-scheme" content="dark light">
 <script>/* tema antes de desenhar, para não piscar */ try { if (localStorage.getItem('aeqm.theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}</script>
+<meta name="author" content="Helthon Neves Farias">
 <title>TargetTune</title>
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
@@ -802,12 +805,13 @@
   <div id="helpBody"></div>
   <div class="vuhead"><b id="helpKeysT">Atalhos</b><label class="row"><input type="checkbox" id="keysOn" checked>ligados</label></div>
   <div class="keys" id="helpKeys"></div>
+  <div class="hint">TargetTune 1.43.0 · © 2026 Helthon Neves Farias · gratuito, licença MIT + Commons Clause</div>
 </div>
 <input type="file" id="fileIn"accept=".txt,.csv,.frd,.cal" hidden>
 <dialog class="ask" id="ask" aria-labelledby="askTitle" aria-describedby="askText"><h2 id="askTitle"></h2><p id="askText"></p><div class="row" id="askBtns"></div></dialog>
 <div class="toast" id="toast"><span id="toastMsg" role="status"></span><button id="toastUndo" type="button" hidden>Desfazer</button><button id="toastAct" type="button" hidden></button><button id="toastX" type="button" aria-label="Fechar aviso">✕</button></div>
-<script src="dsp.js?v=1.42.0"></script>
-<script src="app.js?v=1.42.0"></script>
-<script src="xover.js?v=1.42.0"></script>
+<script src="dsp.js?v=1.43.0"></script>
+<script src="app.js?v=1.43.0"></script>
+<script src="xover.js?v=1.43.0"></script>
 </body>
 </html>

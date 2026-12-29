@@ -42,10 +42,21 @@ Dois gráficos, um embaixo do outro, no mesmo eixo de frequência:
   - Têm fase: medições por sweep, capturas do ruído rosa feitas a partir desta versão e arquivos importados com coluna de fase. Arquivos só de magnitude e médias de posições não têm fase, e o gráfico diz isso em vez de inventar uma.
 - Abas do gráfico de baixo: Fase, Impulso, RTA, Espectrograma, Coerência, Comparar, Filtros e Qualidade. O botão **Como ler**, no topo da janela, explica a aba aberta e lista os atalhos.
 
-## Novidades da versão 1.42.0
+## Novidades da versão 1.43.0
 - **Medidor de SPL no topo da tela, nos dois modos.** O nível aparece sempre ao lado do VU. Clique nele para abrir o placar, com número grande, Leq, máximo e tempo. O botão de ampliar mostra o placar em tela cheia, para ler de longe. Nos gráficos ampliados, use o botão **SPL** da barra de baixo.
 - **Calibração do SPL** agora fica no botão *Calibração* do placar. Mostra a entrada em uso, o nível atual e a quantos dB SPL equivale 0 dBFS. Saiu do passo 2; as calibrações já feitas continuam valendo.
 - **Ruído rosa 3 dB mais forte** com o mesmo nível de saída: pico em −3 dBFS, RMS perto de −17 dBFS. O sweep não mudou e continua cerca de 14 dB acima em RMS, porque o ruído tem picos bem maiores que a média. **Baixe o nível ao voltar para o sweep** se você o subiu para o ruído. A diferença não altera a curva do tempo real.
+
+## Novidades da versão 1.42.1
+Só a licença mudou. O programa funciona como na 1.42.0.
+- **Licença MIT + Commons Clause.** O uso continua gratuito, inclusive em trabalhos pagos. Vender o programa passa a exigir licença comercial do autor. A 1.42.0 foi publicada sob a licença MIT.
+
+## Novidades da versão 1.42.0
+Medições, filtros e crossover são calculados como antes.
+- **Versão em inglês.** O TargetTune tem pacotes em inglês para Windows e Mac, com manual próprio. As duas versões abrem os mesmos projetos; instalar uma substitui a outra.
+- **Licença MIT e autoria.** O programa é software livre, criado por Helthon Neves Farias. O aviso aparece em *Como ler* e nos pacotes.
+- **Segurança ao abrir projetos de outras pessoas.** Um arquivo de projeto adulterado podia executar código na página do app. Agora só roda código do próprio TargetTune, e textos do arquivo não viram mais HTML.
+- Para quem mexe no código: a versão em inglês é gerada por `node ferramentas/ingles.js` a partir do português e do dicionário `ingles/textos.json`. Texto novo sem tradução é acusado por `node ferramentas/ingles.js --conferir`.
 
 ## Novidades da versão 1.41.0
 Só a tela ampliada mudou. Medições, filtros e crossover são calculados como antes.

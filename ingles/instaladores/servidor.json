@@ -1,0 +1,8 @@
+{
+ "arquivo": "windows/servidor.ps1",
+ "trocas": {
+  "Não encontrei os arquivos do app em:`n$raiz`n`nExtraia o .zip inteiro antes de abrir.": "App files not found in:`n$raiz`n`nExtract the whole .zip before opening.",
+  "A porta $porta está ocupada por outro programa. Feche-o e abra o TargetTune de novo.": "Port $porta is in use by another program. Close it and open TargetTune again.",
+  "'Arquivo não encontrado'": "'File not found'"
+ }
+}
