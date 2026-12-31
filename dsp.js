@@ -103,15 +103,41 @@
   // Janela (estilo gate): esquerda/direita em ms, bordas meia-Hann (25% de cada lado).
   // Primeira chegada: o primeiro pico até 3 dB abaixo do máximo, procurado até 50 ms antes dele (IR circular).
   // Evita tomar como "atraso" uma reflexão quase tão forte quanto o som direto (ou o pico largo de um sub).
-  function arrivalIndex(ir, fs, relDb = -3, backMs = 50) {
-    const n = ir.length; let mx = 0; for (let i = 0; i < n; i++) if (Math.abs(ir[i]) > Math.abs(ir[mx])) mx = i;
-    const thr = Math.abs(ir[mx]) * Math.pow(10, relDb / 20), back = Math.min(n - 1, Math.round(backMs * fs / 1000));
-    for (let k = back; k > 0; k--) {
-      const i = (mx - k + n) % n; if (Math.abs(ir[i]) < thr) continue;
-      let j = i; while (Math.abs(ir[(j + 1) % n]) > Math.abs(ir[j]) && j !== mx) j = (j + 1) % n; // sobe até o topo deste pico
-      return j;
+  // Só aceita instantes possíveis: de 0 a 1 s (na IR circular, o fim do vetor é tempo negativo, e o som não chega antes de sair).
+  // Pico a menos de 1 ms de zero pode ser vazamento da referência na entrada do microfone. Vazamento é um estalo isolado: se há bem mais
+  // energia depois dele (acima do ruído), o som é o que vem depois. Medição elétrica e microfone colado na caixa não têm essa energia.
+  // Devolve {i, leak (havia vazamento), out (ms do pico máximo, quando ele cai fora do possível; senão null)}.
+  function arrivalInfo(ir, fs, relDb = -3, backMs = 50) {
+    const n = ir.length, z = Math.max(1, Math.round(0.001 * fs)), hi = Math.min(n - 2 * z - 1, Math.round(fs)), v = l => Math.abs(ir[l < 0 ? l + n : l]);
+    const pick = lo => {
+      let mx = lo; for (let l = lo; l <= hi; l++) if (v(l) > v(mx)) mx = l;
+      const thr = v(mx) * Math.pow(10, relDb / 20);
+      for (let l = Math.max(lo, mx - Math.round(backMs * fs / 1000)); l < mx; l++) {
+        if (v(l) < thr) continue;
+        while (l < mx && v(l + 1) > v(l)) l++; // sobe até o topo deste pico
+        return l;
+      }
+      return mx;
+    };
+    let g = 0; for (let k = 0; k < n; k++) if (Math.abs(ir[k]) > Math.abs(ir[g])) g = k;
+    const gl = g > n / 2 ? g - n : g, out = gl < -z || gl > hi ? gl / fs * 1000 : null;
+    let i = pick(-z), leak = false;
+    if (i <= z) {
+      const e = (a, b) => { let s = 0; for (let l = a; l <= b; l++) s += v(l) ** 2; return s; };
+      const end = Math.min(hi, Math.round(0.3 * fs)), len = end - 2 * z + 1, q0 = Math.floor(n / 2), noise = q0 + len < n && q0 > end ? e(q0, q0 + len - 1) : 0;
+      const later = pick(2 * z), ratio = (e(2 * z, end) - 2 * noise) / (e(-z, z) + 1e-30); // sala viva com o microfone colado na caixa: muita energia depois, mas sem outro pico
+      if (ratio > 20 || (ratio > 2 && v(later) > v(i) * 0.18)) { leak = true; i = later; }
     }
-    return mx;
+    return { i: Math.max(0, i), leak, out };
+  }
+  const arrivalIndex = (ir, fs, relDb, backMs) => arrivalInfo(ir, fs, relDb, backMs).i;
+  // O tempo desta medição serve para calcular delay e fase? null = sim; 'out' = pico fora do possível; 'rep' = repetições discordam.
+  // Vale também para medições de projetos antigos, que não têm q.arr.
+  function timeFault(m) {
+    if (!m || m.source !== 'mic' || !m.q) return null;
+    const a = m.q.arr, pk = m.cx && m.cx.pk;
+    if ((a && a.out !== null && a.out !== undefined) || (pk > m.fs)) return 'out';
+    return m.q.jitterMs > 0.3 ? 'rep' : null;
   }
   function windowIR(ir, fs, leftMs = 125, rightMs = 500) {
     const pk = arrivalIndex(ir, fs);
@@ -752,7 +778,7 @@
 
   /* Análise completa de um sweep.
    * p = {ir (média, circular), irs (por repetição), pks (pico de cada repetição), pk, fs, T, f1, f2, winL, winR, peakIn,
-   *      post (s gravados depois do fim do sweep, já descontado o atraso; opcional)} */
+   *      post (s gravados depois do fim do sweep, já descontado o atraso; opcional), arr ({leak, out} de arrivalInfo; opcional)} */
   function analyzeSweep(p, grid = GRID) {
     const { ir, fs, pk } = p, N = ir.length;
     const Lw = Math.round(p.winL * fs / 1000), Rw = Math.round(p.winR * fs / 1000), n = Lw + Rw;
@@ -792,7 +818,7 @@
     const tail = segment(ir, pk - Math.round(fs * 0.001), Math.round(fs * Math.min(Math.max(1.4, post - 0.05), N / fs / 2 - 0.1)), 0.02);
     const rt = [63, 125, 250, 500, 1000, 2000, 4000].map(fc => decayBand(tail, fs, fc));
     const sti = stiFromIR(segment(ir, pk, Math.round(fs * Math.min(1.6, N / fs / 2 - 0.1)), 0.0001), fs);
-    return { snr, thdR, repStd, jitterMs, rt, sti, reflections: findReflections(ir, pk, fs, -12), delayMs: pk / fs * 1000, peakIn: p.peakIn };
+    return { snr, thdR, repStd, jitterMs, rt, sti, reflections: findReflections(ir, pk, fs, -12), delayMs: pk / fs * 1000, peakIn: p.peakIn, arr: p.arr };
   }
 
   // Detecta cancelamentos (vales estreitos e profundos, e os largos causados por paredes): reforçar não resolve
@@ -896,6 +922,8 @@
       else if (bands.length) add('warn', 'rep', 'Repetições não coincidem', `Diferença > ${c.maxRep} dB entre sweeps em ${bands.join(', ')}. Ruído intermitente, alguém se movendo ou microfone mexido. Meça de novo em silêncio.`);
     }
     if (q.jitterMs > 0.3) add('err', 'jit', 'Atraso variou entre repetições', `Variação de ${q.jitterMs.toFixed(2).replace('.', ',')} ms: relógio de áudio instável (Bluetooth/AirPlay ou interfaces diferentes para entrada e saída). Use caixa ligada por cabo e a mesma interface.`);
+    if (q.arr && q.arr.out !== null) add('err', 'time', 'Pico em um instante impossível', `O maior pico do impulso está em ${q.arr.out.toFixed(0)} ms, e o som não pode ter chegado aí. Costuma ser falha na gravação (corte no áudio) ou via muito baixa. Aumente o nível, feche outros programas de áudio e meça de novo.`);
+    else if (q.arr && q.arr.leak) add('warn', 'leak', 'Sinal vazando para a entrada do microfone', 'Há um estalo no instante zero, antes de o som chegar. O app o ignorou ao achar a chegada. Para medir melhor, aumente o nível da via, desligue a monitoração direta da placa e afaste o cabo do microfone dos outros.');
     if (q.delayMs > 120) add('warn', 'lat', 'Atraso do sistema muito alto', `${q.delayMs.toFixed(0)} ms — típico de Bluetooth/AirPlay ou TV com processamento. Prefira conexão com fio e desative “modos de som” do receptor/TV.`);
     if (q.reflections && q.reflections.length) {
       const strong = q.reflections.filter(r => r.db > c.reflDb);
@@ -1090,6 +1118,26 @@
   }
   const cxDb = (re, im) => Array.from(re, (r, i) => 10 * Math.log10(r * r + im[i] * im[i] + 1e-30));
 
+  /* A via já vem filtrada pelo processador? Mede a inclinação da queda, de 6 a 24 dB abaixo do topo, em cada ponta que cruza com outra via.
+   * A queda natural de um falante fica perto de 12 dB/oitava; a partir de 16 parece filtro. db: dB na grade, já sem a proteção informada;
+   * band: faixa do sweep; o: {lp, hp} = pontas a examinar. Devolve [{side, fc, slope}] (fc = onde caiu 6 dB). */
+  const FILTERED_SLOPE = 16;
+  function preFiltered(db, band, o, grid = GRID) {
+    const s = smooth(db, 6, grid), lo = band[0] * 1.15, hi = Math.min(band[1] / 1.15, 20000), out = [];
+    let a = 0, b = grid.length - 1; while (grid[a] < lo) a++; while (grid[b] > hi) b--;
+    const w = smooth(db, 2, grid); let top = a; for (let i = a; i <= b; i++) if (w[i] > w[top]) top = i;
+    for (const [side, d, end] of [['hp', -1, a], ['lp', 1, b]]) {
+      if (!o[side]) continue;
+      let far = top; while (far !== end && s[far] > w[top] - 24) far += d;
+      if (s[far] > w[top] - 15) continue; // a queda não aparece dentro do sweep
+      let near = far; while (near !== top && s[near] < w[top] - 6) near -= d;
+      const slope = (s[near] - s[far]) / (Math.abs(far - near) / PPO);
+      // acima de 4 kHz, a queda de um grave ou médio costuma ser do próprio cone, que despenca depois da última ressonância
+      if (slope >= FILTERED_SLOPE && !(side === 'lp' && grid[near] > 4000)) out.push({ side, fc: grid[near], slope });
+    }
+    return out;
+  }
+
   /* Projeto do crossover.
    * ways (do grave para o agudo): [{name, kind, re, im (fase ref. ao pico), pk (amostras), fs, safeLo, safeHi, q?:{thdR, snr}}]
    * o: {target (forma do alvo em dB, sem nível), slopes:['LR24',...], delayRange (ms), allowInvert, peqMax, maxBoost, eqFs} */
@@ -1124,11 +1172,14 @@
     if (!info.usouAssimetrico) r.pairs.forEach(p => { p.asym = false; });
     return r;
   }
-  // Nível de uma via: mediana da diferença até o alvo no miolo da faixa segura (picos e vales isolados não contam)
+  // Nível de uma via: mediana da diferença até o alvo no miolo da faixa segura (picos e vales isolados não contam).
+  // Só entra o trecho em que a via toca de verdade (até 10 dB abaixo do topo dela, em 1 oitava): um sub informado como "30 a 1200 Hz"
+  // não toca acima de 150 Hz, e o silêncio dali derrubava o nível dele.
   function bandLevel(db, target, lo, hi, grid = GRID) {
-    const idx = f => Math.max(0, Math.min(grid.length - 1, Math.round(Math.log2(f / grid[0]) * PPO))), core = [];
-    for (let i = idx(lo * 1.25); i <= idx(hi / 1.25); i++) core.push(db[i] - target[i]);
-    return median(core);
+    const idx = f => Math.max(0, Math.min(grid.length - 1, Math.round(Math.log2(f / grid[0]) * PPO))), a = idx(lo * 1.25), b = Math.max(a, idx(hi / 1.25));
+    const d = Float64Array.from(db, (v, i) => v - target[i]), w = smooth(d, 1, grid); let top = a; for (let i = a; i <= b; i++) if (w[i] > w[top]) top = i;
+    let i0 = top, i1 = top; while (i0 > a && w[i0 - 1] >= w[top] - 10) i0--; while (i1 < b && w[i1 + 1] >= w[top] - 10) i1++;
+    return median(Array.from(d.subarray(i0, i1 + 1)));
   }
   // sets = [vias da posição 1, vias da posição 2, …]. Devolve o nível de cada via (dB, média das posições): a mesma conta que define os ganhos do crossover.
   function wayLevels(sets, target, grid = GRID) {
@@ -1993,7 +2044,7 @@
     return { frac, level: frac > 0.5 ? 'err' : 'warn', bands: bandsBelow(bad, grid, a, b), cause, bad };
   }
 
-  const api = { parseSmaart, smaartToGrid, compareTraces, cohAlert, weightDb, splMeter, toneCheck, MULTI_WIN,tfPlan, tfReset, tfAdd, tfRead, bandPower, bandCenters, groupDelay, unwrapPhase, octaveIR, envelopeIR, peakDb, schroederDb, stiFromIR, averageTraces, timeShift, compareFilterResponse, quantizePeq, fdwLength, arrivalIndex, onsetIndex, smoothCx, binsToGridCx, positionReport, fft, nextPow2, logGrid, GRID, PPO, logSweep, pinkNoise, bandNoise, bandEdges, deconvolve, windowIR, powerToGrid, irToResponse,
+  const api = { arrivalInfo, timeFault, preFiltered, parseSmaart, smaartToGrid, compareTraces, cohAlert, weightDb, splMeter, toneCheck, MULTI_WIN,tfPlan, tfReset, tfAdd, tfRead, bandPower, bandCenters, groupDelay, unwrapPhase, octaveIR, envelopeIR, peakDb, schroederDb, stiFromIR, averageTraces, timeShift, compareFilterResponse, quantizePeq, fdwLength, arrivalIndex, onsetIndex, smoothCx, binsToGridCx, positionReport, fft, nextPow2, logGrid, GRID, PPO, logSweep, pinkNoise, bandNoise, bandEdges, deconvolve, windowIR, powerToGrid, irToResponse,
     smooth, varFrac, resampleToGrid, parseFreqTable, parseCxTable, importCx, targetShape, autoLevel, harmLimit, fitTarget, biquad, filterDb, eqDb, autoEQ, maxQ, naturalLow, targetFloor, repeatGap, tailFalling,
     effQ, bq, qTop, verifyEq, wallDist, c50Mid,
     exportAPO, exportText, exportCamilla, exportBiquads, exportResponse, fdwResponse, xoSections, sectionsCx, deembed, designCrossover, designMulti, cutWarnings, wayLevels, exportSmaart, makeFir, firDb, firWav, firTxt, firBin, FIR_TAPS, mergePositions, explainXover, cxDb, exportXoverText, exportXoverCamilla, PA2, PROCESSORS, exportProcXover, exportProcRoom, q2bw, bw2q, exportPA2Xover, exportPA2Room, analyzeSweep, assess, findNulls, findReflections, roomModes, median };

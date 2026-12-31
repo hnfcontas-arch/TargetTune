@@ -1270,14 +1270,14 @@
   const POST = 2.0, POST_MAX = 7; // s gravados após o sweep (cauda + região de ruído usada no cálculo de SNR); em sala muito viva, grava até a cauda sumir
   function processSweep({ recs, fs, T, peakIn, name, device, processing, f1 = 15, f2: f2in = 22000 }) {
     const n = Math.min(...recs.map(r => Math.min(r.y.length, r.x.length)));
-    const f2 = Math.min(f2in, fs * 0.48), irs = [], pks = [];
-    for (const r of recs) { const ir = D.deconvolve(r.y.subarray(0, n), r.x.subarray(0, n), fs, f1, f2); irs.push(ir); pks.push(D.arrivalIndex(ir, fs)); }
+    const f2 = Math.min(f2in, fs * 0.48), irs = [], pks = [], arrs = [];
+    for (const r of recs) { const ir = D.deconvolve(r.y.subarray(0, n), r.x.subarray(0, n), fs, f1, f2); irs.push(ir); const a = D.arrivalInfo(ir, fs); pks.push(a.i); arrs.push(a); }
     const ir = new Float64Array(irs[0].length); for (const x of irs) for (let i = 0; i < ir.length; i++) ir[i] += x[i] / irs.length;
     const L = num('winL') || 125, R = num('winR') || 500;
     // quanto foi gravado depois do fim do sweep (pela referência), na menor das repetições: define onde ler o ruído e até onde vai a cauda
     const post = Math.min(...recs.map((r, j) => { let mx = 0, e = 0; for (let i = 0; i < n; i++) mx = Math.max(mx, Math.abs(r.x[i])); for (let i = n - 1; i > 0; i--) if (Math.abs(r.x[i]) > mx * 0.1) { e = i; break; } return (n - e - pks[j]) / fs; }));
     const w = D.windowIR(ir, fs, L, R), db = D.irToResponse(w.ir, fs, G);
-    const q = D.analyzeSweep({ ir, irs: irs.length > 1 ? irs : null, pks, pk: w.peakIndex, fs, T, f1, f2, winL: L, winR: R, peakIn, post });
+    const q = D.analyzeSweep({ ir, irs: irs.length > 1 ? irs : null, pks, pk: w.peakIndex, fs, T, f1, f2, winL: L, winR: R, peakIn, post, arr: { leak: arrs.some(a => a.leak), out: arrs.map(a => a.out).find(v => v !== null) ?? null } });
     q.processing = processing;
     const cx = D.fdwResponse(ir, w.peakIndex, fs, 8, G); // magnitude + fase (janela dependente da frequência), p/ crossover
     return { name, db, source: 'mic', fs, ir: w.ir, irLeft: Math.round(L * fs / 1000), delayMs: w.delayMs, q, device, cx: { re: cx.re, im: cx.im, pk: w.peakIndex }, band: [f1, f2] };
@@ -2060,7 +2060,7 @@ Calculate anyway?`)) return;
     const pk = sel.map(m => m.q && m.q.peakIn).filter(v => v !== undefined); if (pk.length) q.peakIn = Math.max(...pk);
     const cohs = sel.filter(m => m.coh); const coh = cohs.length ? Float64Array.from(G, (_, i) => Math.min(...cohs.map(m => m.coh[i]))) : undefined;
     const sourceFindings = [];
-    for (const m of sel) for (const f of quality(m).findings) if (['refl', 'jit', 'lat'].includes(f.code)) sourceFindings.push({ ...f, pos: m.name });
+    for (const m of sel) for (const f of quality(m).findings) if (['refl', 'jit', 'lat', 'time', 'leak'].includes(f.code)) sourceFindings.push({ ...f, pos: m.name });
     const ds = new Set(sel.map(m => m.dspState || 'other'));
     const comEq = sel.every(m => m.eqOn && eqSig(m.eqOn) === eqSig(sel[0].eqOn)) ? sel[0].eqOn : undefined; // todas com o mesmo EQ: a média também
     addMeasurement({ eqOn: comEq, name: `Average (${sel.length} positions${{ npow: ', levels matched', wdb: ', dB by confidence', db: ', dB' }[tipo] || ''})`, db, source: sel.every(m => m.source === 'demo') ? 'demo' : 'avg', spatialStd, positions: sel.length, posIds: sel.map(m => m.id), dspState: ds.size === 1 ? [...ds][0] : 'mixed', q, coh, sourceFindings,

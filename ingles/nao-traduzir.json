@@ -767,5 +767,8 @@
  " Leq": null,
  " Slow": null,
  "{0} dBFS({1})": null,
- "{0} dB SPL": null
+ "{0} dB SPL": null,
+ "time": null,
+ "leak": null,
+ "out": null
 }

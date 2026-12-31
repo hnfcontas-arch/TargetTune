@@ -7,18 +7,22 @@
   const WAY_COLORS = ['#ff6b8b', '#7aa7ff', '#5fd3c6', '#c792ea']; // cores de dados (DESIGN.md), sem o azul de ação nem o âmbar do EQ
   const KINDS = {
     full: { label: 'Full range', safeLo: 50, safeHi: 18000, f1: 15, f2: 22000 },
-    sub: { label: 'Subwoofer', safeLo: 20, safeHi: 200, f1: 15, f2: 2000 },
+    sub: { label: 'Subwoofer', safeLo: 20, safeHi: 120, f1: 15, f2: 2000 },
     woofer: { label: 'Low (woofer / mid-bass)', safeLo: 30, safeHi: 2500, f1: 15, f2: 22000 },
     mid: { label: 'Mid', safeLo: 250, safeHi: 6000, f1: 100, f2: 22000 },
     tweeter: { label: 'High (tweeter)', safeLo: 2000, safeHi: 20000, f1: 1000, f2: 22000 },
   };
   const NAMES = { full: 'Loudspeaker', sub: 'Subwoofer', woofer: 'Low', mid: 'Mid', tweeter: 'High' };
   const LAYOUT = { 1: ['full'], 2: ['woofer', 'tweeter'], 3: ['woofer', 'mid', 'tweeter'], 4: ['sub', 'woofer', 'mid', 'tweeter'] };
-  const LAYOUT3 = { gma: { label: 'Low + mid + high', kinds: ['woofer', 'mid', 'tweeter'] }, sub: { label: 'Sub + mid-bass + high', kinds: ['sub', 'woofer', 'tweeter'] } };
+  // com 2 ou 3 vias, a mais grave pode ser um subwoofer: aí a via de cima começa mais embaixo e o corte sai na região do sub
+  const LAYOUT2 = { gma: { label: 'No: low + high', kinds: ['woofer', 'tweeter'] }, sub: { label: 'Yes: sub + loudspeaker', kinds: ['sub', 'full'] } };
+  const LAYOUT3 = { gma: { label: 'No: low + mid + high', kinds: ['woofer', 'mid', 'tweeter'] }, sub: { label: 'Yes: sub + mid-bass + high', kinds: ['sub', 'woofer', 'tweeter'] } };
+  const layouts = n => n === 2 ? LAYOUT2 : n === 3 ? LAYOUT3 : null;
   function makeWays(n, layout) {
-    const kinds = n === 3 ? LAYOUT3[layout || 'gma'].kinds : LAYOUT[n];
+    const kinds = layouts(n) ? layouts(n)[layout || 'gma'].kinds : LAYOUT[n];
     return kinds.map((k, i) => { const w = makeWay(k, n);
       if (k === 'woofer') { if (kinds[i + 1] === 'tweeter') w.safeHi = 3000; if (kinds[i - 1] === 'sub') { w.safeLo = 60; w.name = 'Mid-bass'; } }
+      if (k === 'full' && kinds[i - 1] === 'sub') w.safeLo = 60;
       return w; });
   }
   const ENV = { casa: { label: 'Home / home theater', delay: 5 }, carro: { label: 'Car audio', delay: 12 }, pa: { label: 'Stage / PA', delay: 20 }, estudio: { label: 'Studio / monitors', delay: 4 } };
@@ -51,6 +55,20 @@
   function load() { try { return JSON.parse(localStorage.getItem('aeqm.xo') || 'null'); } catch (e) { return null; } }
   function save() { try { localStorage.setItem('aeqm.xo', JSON.stringify(xo)); A.draftOk('xo', true); } catch (e) { A.draftOk('xo', false); } }
   document.addEventListener('aeq-audio', () => { sessionId = 'S' + Date.now(); renderSetup(); });
+
+  // Troca a composição (a via mais grave é ou não um sub) sem perder as medições, a proteção, a saída nem os nomes dados pelo usuário.
+  function setLayout(v) {
+    const de = makeWays(xo.nWays, xo.layout), antes = xo.ways;
+    xo.layout = v; xo.fixed = []; res = null;
+    xo.ways = makeWays(xo.nWays, v).map((w, i) => {
+      const o = antes[i]; if (!o) return w;
+      if (o.kind === w.kind && o.safeLo === w.safeLo && o.safeHi === w.safeHi) return o;
+      const n = { ...w, name: o.name !== de[i].name ? o.name : w.name, prot: JSON.stringify(o.prot) === JSON.stringify(de[i].prot) ? w.prot : o.prot, out: o.out, diam: o.diam, measId: o.measId };
+      if (o.extra) n.extra = o.extra; if (o.low) n.low = o.low;
+      return n;
+    });
+    xo.ways.forEach((w, i) => [w.measId, ...(w.extra || [])].forEach(id => { const m = meas(id); if (m && m.xoWay === i) m.xoRange = wayRange(w, m); }));
+  }
 
   const proc = () => A.curProc(); // perfil do processador (null = genérico)
   const nVias = () => `${xo.nWays} way${xo.nWays > 1 ? 's' : ''}`;
@@ -85,7 +103,7 @@
     let h = `
       <label class="f">Environment</label><select data-k="env">${opt(ENV, xo.env)}</select>
       <label class="f">Number of ways</label><select data-k="nWays">${[1, 2, 3, 4].filter(n => !proc() || proc().roomOnly || n <= proc().maxWays).map(n => `<option value="${n}" ${n === xo.nWays ? 'selected' : ''}>${n}${n === 1 ? ' (full range)' : ''}</option>`).join('')}</select>
-      ${xo.nWays === 3 ? `<label class="f">Configuration</label><select data-k="layout">${opt(LAYOUT3, xo.layout || 'gma')}</select>` : ''}
+      ${layouts(xo.nWays) ? `<label class="f">Is the lowest way a subwoofer?</label><select data-k="layout">${opt(layouts(xo.nWays), xo.ways[0].kind === 'sub' ? 'sub' : 'gma')}</select>` : ''}
       <label class="f">Side / channel</label><input data-k="side" value="${xo.side}">
       <label class="f adv">Target for the sum of the ways</label><select class="adv" data-k="xoTarget" title="The goal of this mode is to integrate the ways. The room's tonal curve is left to the room EQ."><option value="flat" ${xo.xoTarget !== 'room' ? 'selected' : ''}>Flat (recommended for aligning ways)</option><option value="room" ${xo.xoTarget === 'room' ? 'selected' : ''}>Use the target curve from the Room tab</option></select>
       <label class="f adv">Filter slopes</label><select class="adv" data-k="slopes">${opt(SLOPES, xo.slopes)}</select>
@@ -115,7 +133,7 @@
     P.querySelectorAll('[data-k]').forEach(e => e.onchange = () => {
       const k = e.dataset.k, v = e.type === 'checkbox' ? e.checked : e.type === 'number' ? +e.value : e.value;
       if (k === 'nWays') { xo.nWays = +v; xo.ways = makeWays(xo.nWays, xo.layout); xo.fixed = []; xo.verifyId = null; xo.nPos = 1; cur = 0; res = null; }
-      else if (k === 'layout') { xo.layout = v; xo.ways = makeWays(3, v); xo.fixed = []; xo.verifyId = null; xo.nPos = 1; cur = 0; res = null; }
+      else if (k === 'layout') setLayout(v);
       else if (k === 'env') { xo.env = v; xo.delayRange = ENV[v].delay; }
       else xo[k] = v;
       if (k === 'xoTarget' || k === 'asym') res = null;
@@ -125,7 +143,8 @@
       const w = xo.ways[+card.dataset.w];
       card.querySelectorAll('[data-f]').forEach(e => e.onchange = () => {
         const f = e.dataset.f, v = e.type === 'number' ? (e.value === '' ? '' : +e.value) : e.value;
-        if (f === 'kind') { const nw = makeWay(v, xo.nWays); Object.assign(w, { kind: v, safeLo: nw.safeLo, safeHi: nw.safeHi, f1: nw.f1, prot: nw.prot, name: w.name || nw.name }); }
+        if (f === 'kind' && card.dataset.w === '0' && layouts(xo.nWays) && (v === 'sub') !== (w.kind === 'sub') && (v === 'sub' || v === 'woofer')) setLayout(v === 'sub' ? 'sub' : 'gma'); // a via de cima muda junto
+        else if (f === 'kind') { const nw = makeWay(v, xo.nWays); Object.assign(w, { kind: v, safeLo: nw.safeLo, safeHi: nw.safeHi, f1: nw.f1, prot: nw.prot, name: w.name || nw.name }); }
         else if (f.startsWith('low.')) { w.low = { ...(w.low || {}), [f.slice(4)]: v }; res = null; }
         else if (f.startsWith('prot.')) w.prot[f.slice(5)] = v; else w[f] = v;
         save(); depois(() => { renderSetup(); render(); A.redraw(); });
@@ -181,6 +200,9 @@
         Without this confirmation the app does not calculate delay or polarity.</small></div>`;
     }
     if (impW.length && xo.ways.length > 1) h += `<div class="hint full"><b>How to export:</b> the delays are only valid if <b>all the ways</b> were measured with the microphone in the same place and with the <b>same time reference</b>. REW: use a loopback or acoustic timing reference and export each measurement with <i>File → Export → Measurement as text</i>, without smoothing. Open Sound Meter: keep the same delay value for all ways and export each measurement as CSV. Do not mix imported ways with ways measured here.</div>`;
+    const tBad = xo.ways.length > 1 ? xo.ways.map(w => timeText(w.name, meas(idOf(w)))).filter(Boolean) : [], filt = xo.ways.map((_, i) => filteredText(i)).filter(Boolean);
+    if (tBad.length) h += `<div class="fd err full"><b>✖ Invalid timing: measure again before calculating</b><small>${tBad.join('<br>')}</small></div>`;
+    if (filt.length) h += `<div class="fd warn full"><b>⚠ Way already filtered?</b><small>${filt.join('<br>')}</small></div>`;
     h += levelHtml();
     h += controlHtml();
     h += arrivalHtml();
@@ -277,6 +299,7 @@ Measure now?`)) return;
     try {
       const rec = await A.recordSweeps({ f1: +w.f1 || 15, f2: KINDS[w.kind].f2, out: w.out, label: 'control ' + w.name });
       const m1 = A.processSweep({ ...rec, name: 'controle' });
+      if (D.timeFault(m0) || D.timeFault(m1)) throw new Error(timeText(w.name, D.timeFault(m0) ? m0 : m1));
       const band = m0.band || [+w.f1 || 20, KINDS[w.kind].f2], lo = Math.max(band[0] * 2, effLimits(w)[0]), hi = Math.min(band[1] / 2, effLimits(w)[1]);
       const dt = D.timeShift({ ...m0.cx, fs: m0.fs }, { ...m1.cx, fs: m1.fs }, lo, hi, G);
       const ctl = { ids: list.map(x => x.m.id).join(','), dtMs: dt, name: w.name, t: Date.now() }; if (at) (xo.ctl ||= {})[at] = ctl; else xo.control = ctl; res = null; save();
@@ -312,6 +335,20 @@ Continue?`)) return;
   }
 
   // ---------------- Cálculo ----------------
+  // Medição com tempo inválido: delay, polaridade, corte e nível sairiam errados. Devolve o motivo ou ''.
+  function timeText(name, m) {
+    const t = D.timeFault(m); if (!t) return '';
+    return t === 'out' ? `${name}: the app could not find when the sound arrived (the peak fell at an impossible time). Raise the level of this way and measure again.`
+      : `${name}: the repetitions arrived at different times (${m.q.jitterMs.toFixed(1)} ms). One of them failed: raise the level of this way, close other audio programs and measure again.`;
+  }
+  // A via medida já vem com o crossover do processador? Só examina as pontas que cruzam com outra via. Devolve o aviso ou ''.
+  function filteredText(i, p = cur) {
+    const w = xo.ways[i], m = meas(idOf(w, p)); if (xo.ways.length < 2 || !m || !m.db || D.timeFault(m)) return '';
+    const pr = m.prot || w.prot, db = Float64Array.from(A.measDb(m)), band = (m.band || [20, 20000]).slice();
+    if (pr.type !== 'none' && +pr.fc > 0) { const c = D.deembed({ re: new Float64Array(G.length).fill(1), im: new Float64Array(G.length) }, pr.type, +pr.fc, m.fs, G); for (let k = 0; k < db.length; k++) { const g = 20 * Math.log10(Math.hypot(c.re[k], c.im[k])); db[k] += g; if (g > 29) band[0] = Math.max(band[0], G[k]); } } // o desconto para em 30 dB: abaixo dali não dá para examinar
+    const f = D.preFiltered(db, band, { hp: i > 0, lp: i < xo.ways.length - 1 }, G); if (!f.length) return '';
+    return `${w.name} seems to be already filtered: ${f.map(x => `${x.side === 'lp' ? 'low-pass' : 'high-pass'} near ${A.fmtHz(x.fc)} Hz (${x.slope.toFixed(0)} dB/octave)`).join(' and ')}. If the processor crossover was on, turn it off and measure again: the calculated filter would add to the existing one.`;
+  }
   const xoShape = () => xo.xoTarget === 'room' ? D.targetShape(A.targetOpts(), G) : new Float64Array(G.length);
   function buildWays(p = 0) {
     const out = [], problems = [];
@@ -328,13 +365,15 @@ Continue?`)) return;
       if (pr.type !== 'none' && +pr.fc > 0) cx = D.deembed(cx, pr.type, +pr.fc, m.fs, G);
       const [lo, hi] = effLimits(w), qa = A.quality(m);
       if (m.source !== 'file-cx' && qa.score < 50) problems.push(`Way ${w.name}: measurement with a quality index of ${qa.score}/100.`);
-      out.push({ name: w.name, kind: w.kind, re: cx.re, im: cx.im, pk, fs: m.fs, imported: m.source === 'file-cx', safeLo: lo, safeHi: hi, q: m.q ? { thdR: m.q.thdR, snr: m.q.snr } : null, refl: m.q && m.q.reflections ? m.q.reflections : null, weight: qa.weight, session: m.session, band: m.band, protect: i === 0 ? lowGuard(w) : null });
+      out.push({ m, name: w.name, kind: w.kind, re: cx.re, im: cx.im, pk, fs: m.fs, imported: m.source === 'file-cx', safeLo: lo, safeHi: hi, q: m.q ? { thdR: m.q.thdR, snr: m.q.snr } : null, refl: m.q && m.q.reflections ? m.q.reflections : null, weight: qa.weight, session: m.session, band: m.band, protect: i === 0 ? lowGuard(w) : null });
     });
     const sessions = new Set(out.map(w => w.session));
     if (out.length === xo.ways.length && sessions.size > 1) problems.push('The ways were measured in different audio sessions (the audio was turned off/on or the device changed). The latency may have changed: the calculated delays may be wrong. Measure all the ways again in sequence.');
     const fss = new Set(out.map(w => w.fs)); if (fss.size > 1) problems.push('The ways were measured with different sample rates.');
     // sem referência de tempo comum comprovada, o delay e a polaridade não podem ser calculados: recusa
     const refuse = [];
+    out.forEach(w => { const t = timeText(w.name, w.m); if (t) (out.length > 1 ? refuse : problems).push(t); delete w.m; });
+    xo.ways.forEach((w, i) => { const t = filteredText(i, p); if (t) problems.push(t); });
     if (out.length === xo.ways.length && sessions.size > 1) refuse.push(out.some(w => w.imported) && out.some(w => !w.imported)
       ? 'There are imported ways and ways measured here: they do not share the same time reference. Use only one of the sources.'
       : 'The ways were measured in different audio sessions: the interface latency may have changed between them. Measure all of them again, in sequence, without turning the audio off.');
@@ -347,6 +386,12 @@ Continue?`)) return;
   }
   async function calculate() {
     if (proc() && proc().roomOnly) { A.toast(`The ${proc().name} has no crossover. Choose another processor in "Processor" or use Room / EQ mode.`); return; }
+    // nunca respondeu se a via grave é um sub: pergunta uma vez, porque muda onde o corte pode ficar
+    if (layouts(xo.nWays) && !xo.layout && posFull(0) && xo.ways[0].kind === 'woofer' && !xo.ways.some(w => /^demo/i.test((meas(w.measId) || {}).session || ''))) {
+      const r = await A.ask('Is the lowest way a subwoofer?', `If it is, the crossover must be between 60 and 120 Hz, and the way above plays from 60 Hz up. If it is an ordinary woofer, the crossover can be higher. The measurements are kept.`, [['sub', 'It is a subwoofer', ''], ['gma', 'It is an ordinary woofer', '']]);
+      if (!r) return;
+      if (r === 'sub') setLayout('sub'); else xo.layout = 'gma'; save(); renderSetup(); render(); A.redraw();
+    }
     const { ways, problems, refuse } = buildWays(0);
     if (ways.length < xo.ways.length) { A.toast(problems[0]); return; }
     const full = [0], left = [], soft = [], sets = [ways];
@@ -354,7 +399,7 @@ Continue?`)) return;
     if (new Set(sets.flat().map(w => w.fs)).size > 1 && !problems.some(p => /sample rates/.test(p))) problems.push('The positions were measured with different sample rates.');
     if (left.length) soft.push(`Position ${left.join(' and ')} left out of the calculation. Ways are missing: measure all of them at that position and calculate again, or remove the position in step 2.`);
     if (full.length === 1) soft.push('Calculated from a single position. The adjustment is valid for that point and may be worse elsewhere. For a listening area, measure all the ways at 2 more positions (+ button in step 2) and calculate again.');
-    if (refuse.length) { alert('Delay and polarity cannot be calculated without a common time reference:\n\n' + refuse.map(p => '• ' + p).join('\n')); return; }
+    if (refuse.length) { alert('Delay and polarity cannot be calculated without reliable timing for all the ways:\n\n' + refuse.map(p => '• ' + p).join('\n')); return; }
     const blocking = problems.filter(p => /sample rates/.test(p));
     if (problems.length && !confirm('Warning:\n\n' + problems.map(p => '• ' + p).join('\n') + '\n\nCalculate anyway?')) return;
     A.setStatus(xo.nWays > 1 ? 'Calculating crossover points, gains, delays and polarity…' : 'Calculating the loudspeaker EQ…'); $('xoCalcBtn').disabled = true; await A.sleep(30);
@@ -450,15 +495,18 @@ Continue?`)) return;
     return { fs, items: res.ways.map((w, k) => { const F = D.sectionsCx(secs(w, fs), fs, G); return { name: `${xo.side}_way${k + 1}_${w.name}`, secs: r => secs(w, r), ref: D.cxDb(F.re, F.im) }; }), done: 'Gain, polarity and delay are not in the FIR: program those from the sheet.' };
   }
   // Nível de cada via até o alvo, antes mesmo de calcular. A comparação muda só o volume geral: a diferença ENTRE as vias é sempre a mesma.
+  const LEVEL_MAX = 15; // dB: diferença maior que isto entre vias quase sempre é erro de medição, e não ganho a corrigir
   function levelHtml() {
     if (xo.ways.length < 2 || !posFull(0)) return '';
     let L; try { const sets = []; for (let p = 0; p < nPos(); p++) if (posFull(p)) sets.push(buildWays(p).ways); L = { v: D.wayLevels(sets, xoShape(), G), n: sets.length }; } catch (e) { return ''; }
     if (!L.v.every(Number.isFinite)) return '';
-    const r = xo.lvRef, ref = r === 'mean' ? L.v.reduce((s, x) => s + x, 0) / L.v.length : /^[0-3]$/.test(r) && +r < L.v.length ? L.v[+r] : Math.min(...L.v), up = L.v.some(x => x - ref < -0.5);
-    const act = d => Math.abs(d) < 0.5 ? 'Level OK: leave it' : d > 0 ? `<b>Attenuate ${num(d)} dB</b>` : `<b>Boost ${num(-d)} dB</b>`;
+    for (let p = 0; p < nPos(); p++) if (posFull(p) && xo.ways.some(w => D.timeFault(meas(idOf(w, p))))) return `<div class="fd warn full"><b>Level between the ways: not calculated</b><small>${nPos() > 1 ? `At position ${p + 1} there is` : 'There is'} a way with invalid timing. The level would be wrong: measure it again.</small></div>`;
+    const r = xo.lvRef, ref = r === 'mean' ? L.v.reduce((s, x) => s + x, 0) / L.v.length : /^[0-3]$/.test(r) && +r < L.v.length ? L.v[+r] : Math.min(...L.v), up = L.v.some(x => x - ref < -0.5), longe = Math.max(...L.v) - Math.min(...L.v) > LEVEL_MAX;
+    const act = d => longe ? 'Check the measurement' : Math.abs(d) < 0.5 ? 'Level OK: leave it' : d > 0 ? `<b>Attenuate ${num(d)} dB</b>` : `<b>Boost ${num(-d)} dB</b>`;
     return `<div class="fd info full"><b>Level between the ways</b><small>Difference of each way from the one chosen below, with the target curve already removed${L.n > 1 ? `, averaged over ${L.n} positions` : ''}.</small>
       <div class="row"><label for="xoLvRef">Compare with</label><select id="xoLvRef" style="flex:1"><option value="min">the weakest way (attenuate only)</option><option value="mean" ${r === 'mean' ? 'selected' : ''}>the average of the ways</option>${xo.ways.map((w, i) => `<option value="${i}" ${r === String(i) ? 'selected' : ''}>${w.name}</option>`).join('')}</select></div>
       <table class="xr-pos lvtab"><thead><tr><th>Way</th><th>Difference</th><th>What to do</th></tr></thead><tbody>${xo.ways.map((w, i) => { const d = L.v[i] - ref; return `<tr><td><span style="color:${A.ink(WAY_COLORS[i])}">■</span> ${w.name}</td><td>${d > 0.05 ? '+' : ''}${num(Math.abs(d) < 0.05 ? 0 : d)} dB</td><td>${act(d)}</td></tr>`; }).join('')}</tbody></table>
+      ${longe ? `<small><b>⚠ Difference too large: do not apply it yet.</b> More than ${LEVEL_MAX} dB between ways usually means a way measured without signal, with another way playing or with the wrong safe range. Check and measure again.</small>` : ''}
       <small>${up ? 'Boosting uses amplifier power (3 dB = double). If you can, attenuate the others instead. ' : ''}If the way already had gain in the processor when measured, add this to it. <b>Calculate</b> uses the weakest way as the reference and already puts these gains in the sheet: do not apply them twice.${xo.ways.some(w => (meas(w.measId) || {}).source === 'file-cx') && !xo.importOk ? ' With imported files, this is only valid if they all share the same level scale.' : ''}</small></div>`;
   }
   // os mesmos porquês, em texto, no fim da folha exportada
