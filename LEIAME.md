@@ -42,6 +42,14 @@ Dois gráficos, um embaixo do outro, no mesmo eixo de frequência:
   - Têm fase: medições por sweep, capturas do ruído rosa feitas a partir desta versão e arquivos importados com coluna de fase. Arquivos só de magnitude e médias de posições não têm fase, e o gráfico diz isso em vez de inventar uma.
 - Abas do gráfico de baixo: Fase, Impulso, RTA, Espectrograma, Coerência, Comparar, Filtros e Qualidade. O botão **Como ler**, no topo da janela, explica a aba aberta e lista os atalhos.
 
+## Novidades da versão 1.44.0
+Mudam os resultados do modo Vias. Projetos com vias medidas antes desta versão podem pedir nova medição.
+- **Chegada do som em cada via.** O app só aceita instantes possíveis (de 0 a 1 s) e ignora o estalo da referência que vaza para a entrada do microfone. Antes, uma via baixa podia ficar marcada em 0 ms ou em mais de 20 segundos.
+- **Tempo inválido bloqueia o cálculo.** Se as repetições discordarem mais de 0,3 ms ou o pico cair fora do possível, o app diz qual via medir de novo e não calcula corte, delay, polaridade nem nível.
+- **Nível entre as vias.** Só conta o trecho em que a via toca de verdade. Diferença acima de 15 dB vira aviso para conferir a medição, e não ordem de atenuar.
+- **A via mais grave é subwoofer?** Pergunta para 2 ou 3 vias. Com sub, o corte fica entre 60 e 120 Hz e a via de cima começa em 60 Hz. O limite padrão do sub caiu de 200 para 120 Hz. Trocar a resposta não apaga as medições.
+- **Via já filtrada.** O app avisa quando a via medida parece vir com o crossover do processador ligado.
+
 ## Novidades da versão 1.43.0
 - **Medidor de SPL no topo da tela, nos dois modos.** O nível aparece sempre ao lado do VU. Clique nele para abrir o placar, com número grande, Leq, máximo e tempo. O botão de ampliar mostra o placar em tela cheia, para ler de longe. Nos gráficos ampliados, use o botão **SPL** da barra de baixo.
 - **Calibração do SPL** agora fica no botão *Calibração* do placar. Mostra a entrada em uso, o nível atual e a quantos dB SPL equivale 0 dBFS. Saiu do passo 2; as calibrações já feitas continuam valendo.
@@ -406,7 +414,7 @@ O cálculo **não avalia** outras posições da plateia, cobertura e diretividad
 
 Botão **Vias / Crossover** no topo. O app faz tudo: mede cada via, calcula e exporta.
 
-1. **Questionário** (passo 1): ambiente (casa, carro, palco, estúdio), número de vias (1 a 4; 1 = caixa full range), composição (em 3 vias: *grave + médio + agudo* ou *sub + médio-grave + agudo*), lado, inclinações a testar, busca de delay, filtros de EQ por via. Para cada via: tipo (sub, grave, médio, agudo), faixa segura do falante, Fs e diâmetro (opcionais, apertam a faixa útil), início do sweep, **filtro de proteção que está ligado no DSP durante a medição** (o app desconta esse filtro) e saída de áudio (L+R se o DSP separa as vias, ou um canal da interface).
+1. **Questionário** (passo 1): ambiente (casa, carro, palco, estúdio), número de vias (1 a 4; 1 = caixa full range), se a via mais grave é um subwoofer (com 2 ou 3 vias), lado, inclinações a testar, busca de delay, filtros de EQ por via. Para cada via: tipo (sub, grave, médio, agudo), faixa segura do falante, Fs e diâmetro (opcionais, apertam a faixa útil), início do sweep, **filtro de proteção que está ligado no DSP durante a medição** (o app desconta esse filtro) e saída de áudio (L+R se o DSP separa as vias, ou um canal da interface).
 2. **Medir cada via** (passo 2), uma por vez, com o microfone **parado no mesmo lugar** (é isso que permite achar o delay e a fase):
    - DSP sem crossover, EQ ou delay; só a proteção informada.
    - **Proteja o tweeter**: passa-altas no DSP (ex.: 1,5 kHz 12 dB/oit) e sweep começando em ~1 kHz.
