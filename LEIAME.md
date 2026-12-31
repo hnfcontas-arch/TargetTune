@@ -29,7 +29,7 @@ O nome do projeto aberto aparece no topo e na aba do navegador. O arquivo de pro
 
 ## Tela
 - **Topo**: logo e nome do projeto à esquerda; no centro, o modo de trabalho (**Sala / EQ** ou **Vias / Crossover**); à direita, o estado, os botões Novo, Abrir e Salvar e o botão de tema (sol = mudar para o claro, lua = voltar ao escuro). A escolha do tema fica guardada neste navegador.
-- **Painel da direita, em passos numerados.** Cada passo mostra no título se está pendente (número), pronto (✓ verde) ou pede atenção (! âmbar), com um resumo de uma linha. Clique no título para abrir ou fechar; o app lembra o que ficou aberto.
+- **Painel da direita, em passos numerados.** Cada passo mostra no título se está pendente (número), pronto (✓ verde) ou pede atenção (! âmbar), com um resumo de uma linha. Clique no título para abrir ou fechar. Só um passo fica aberto por vez: abrir um recolhe os outros.
   - *Sala / EQ*: 1 Equipamento (placa, microfone, processador) · 2 Medir · 3 Analisar (medições, qualidade, critérios) · 4 Corrigir (curva-alvo, Auto-EQ) · 5 Exportar e conferir.
   - *Vias / Crossover*: 1 Equipamento e sistema (inclui o questionário) · 2 Medir cada via · 3 Calcular, verificar e exportar · Apoio (medições, qualidade e alvo).
 - **Barra acima dos gráficos**: escolhe o que o gráfico de baixo mostra.
@@ -41,6 +41,19 @@ Dois gráficos, um embaixo do outro, no mesmo eixo de frequência:
   - Com o ruído rosa ligado, a fase aparece em **tempo real** (H = Sxy/Sxx, a partir do atraso do Delay finder) e fica mais apagada onde a coerência é baixa.
   - Têm fase: medições por sweep, capturas do ruído rosa feitas a partir desta versão e arquivos importados com coluna de fase. Arquivos só de magnitude e médias de posições não têm fase, e o gráfico diz isso em vez de inventar uma.
 - Abas do gráfico de baixo: Fase, Impulso, RTA, Espectrograma, Coerência, Comparar, Filtros e Qualidade. O botão **Como ler**, no topo da janela, explica a aba aberta e lista os atalhos.
+
+## Novidades da versão 1.45.0
+- **Lista de medições sobre os gráficos.** O botão **Medições**, na barra acima dos gráficos (ou a tecla **M**), abre uma lista flutuante para marcar e desmarcar curvas no tamanho normal. Arraste pelo título para mudar de lugar; duplo clique no título volta ao lugar inicial. Mostra a cor, o valor no cursor e a nota de cada medição, com os botões **Todas** e **Só a ativa**.
+- **Desmarcar a medição ativa agora também a esconde.** Antes ela continuava no gráfico. Clicar no nome torna ativa e marca de novo.
+- **Nome da medição.** Ao terminar um sweep ou uma captura, o app pergunta o nome e já sugere um. Enter salva; Esc mantém o sugerido. Se o nome termina em número ("Palco 1"), a próxima sugestão continua a série ("Palco 2"). Dá para desligar na própria pergunta ou no passo 2. Vale também para as vias.
+- **Como melhorar a medição.** Diagnóstico com as causas em ordem, quantos pontos cada uma tira, o que fazer e a nota estimada depois de resolver. Separa o que depende da medição do que é da sala. Abre pela pergunta do nome, pela nota na lista de medições e pelo painel Qualidade.
+- **Medição sem som recebe nota 0.** Se o microfone gravou só silêncio ou vazamento da placa, o app avisa. Antes uma gravação assim podia passar de 70.
+- **Referência conferida em cada repetição.** Se o sweep não aparecer no loopback em alguma delas, a medição para com o aviso do cabo, em vez de salvar uma curva errada. Nas medições já salvas, o diagnóstico aponta a referência.
+- **Coerência baixa com o atraso certo.** O app usa a fase para separar os casos: atraso errado (e de quanto), microfone longe demais para o ruído rosa ou barulho no lugar.
+- **Sobre o TargetTune.** Clique no ícone ou no nome do app, no alto à esquerda, para ver a versão, o autor, o contato para parcerias e a licença completa. Também abre pelo fim do *Como ler*.
+- **Um passo aberto por vez.** Abrir um passo do painel da direita recolhe os outros. Ao ativar o áudio no passo 1, ou ao medir a última via, o app já passa para o seguinte. Depois de medir uma posição ele continua no passo de medição, para você medir as próximas.
+- **Microfone no mesmo lugar.** Ao medir, o app avisa quando o sweep parece feito no mesmo ponto de outro. A média com pontos repetidos também avisa. Só vale para sweeps.
+- Fora esses casos (medição sem som ou sem referência, média com pontos repetidos), as contas da nota não mudaram.
 
 ## Novidades da versão 1.44.0
 Mudam os resultados do modo Vias. Projetos com vias medidas antes desta versão podem pedir nova medição.
@@ -78,18 +91,18 @@ Só a tela ampliada mudou. Medições, filtros e crossover são calculados como 
 ## Novidades da versão 1.40.0
 - **Ambiente (passo 4, Curva-alvo).** Escolha casa, cinema, PA, igreja ou campo aberto: o app preenche o reforço de graves, a queda dos agudos, a tolerância e os limites de RT60 e C50. É um ponto de partida, não uma norma. Mudar a curva à mão volta para *Personalizado*.
 
-  | Ambiente | Graves | Agudos | RT60 máx. | Origem |
-  |---|---|---|---|---|
-  | Casa / home theater | +6 dB | −0,9 dB/oit desde 1 kHz | 0,6 s | apostila |
-  | Casa, preferência média (Olive) | +6,5 dB | −0,7 dB/oit desde 1 kHz | 0,6 s | apostila |
-  | Cinema (curva X) | 0 | −3 dB/oit desde 2 kHz | 0,8 s | aproximação do app |
-  | PA / show | +6 dB | −1,4 dB/oit desde 1,5 kHz | 1,5 s | apostila |
-  | PA / show, mais grave | +8 dB | −1,2 dB/oit desde 1,5 kHz | 1,5 s | apostila |
-  | Igreja com música | +3 dB | −1 dB/oit desde 2 kHz | 1,5 s | apostila |
-  | Igreja, só fala | 0 | −1 dB/oit desde 2 kHz | 1,0 s | sugestão do app |
-  | Campo aberto | +6 dB | −0,3 dB/oit desde 2 kHz | 1,5 s | sugestão do app |
+  | Ambiente | Graves | Agudos | RT60 máx. |
+  |---|---|---|---|
+  | Casa / home theater | +6 dB | −0,9 dB/oit desde 1 kHz | 0,6 s |
+  | Casa, preferência média (Olive) | +6,5 dB | −0,7 dB/oit desde 1 kHz | 0,6 s |
+  | Cinema (curva X) | 0 | −3 dB/oit desde 2 kHz | 0,8 s |
+  | PA / show | +6 dB | −1,4 dB/oit desde 1,5 kHz | 1,5 s |
+  | PA / show, mais grave | +8 dB | −1,2 dB/oit desde 1,5 kHz | 1,5 s |
+  | Igreja com música | +3 dB | −1 dB/oit desde 2 kHz | 1,5 s |
+  | Igreja, só fala | 0 | −1 dB/oit desde 2 kHz | 1,0 s |
+  | Campo aberto | +6 dB | −0,3 dB/oit desde 2 kHz | 1,5 s |
 
-  A coluna Origem vale para a curva. Os limites de RT60 e C50 são sugestões do app: só geram avisos, não mudam os filtros.
+  As curvas de cinema, igreja só com fala e campo aberto são aproximações ou sugestões do app. Os limites de RT60 e C50 são sugestões do app: só geram avisos, não mudam os filtros.
 - **Conferir o resultado (passo 5).** Compara a medição de antes com a de depois do EQ, no mesmo lugar. Diz se o EQ está ligado, se o ganho está certo, se o microfone mudou de lugar e se o processador faz filtros mais largos do que o app previu.
 - **Definição do Q (passo 1, Processador, no Avançado).** O mesmo número de Q pode dar larguras diferentes em cada aparelho. O padrão não mudou. Se a conferência apontar filtros mais largos, troque para *Filtros mais largos*, volte à medição sem EQ e calcule de novo. A tabela mostra o Q a digitar no processador; os arquivos para Equalizer APO, CamillaDSP e biquads já saem convertidos.
 - **O EQ não é mais somado duas vezes.** Numa medição marcada como feita com o EQ da tabela, o app mostra o desvio medido e não desenha a previsão.
@@ -121,7 +134,7 @@ Nenhum cálculo mudou.
 - **As vias não entram mais no gráfico nem na média da Sala.** Elas continuam na lista, com a caixa desligada. Para ver uma via na Sala, clique no nome dela. A *Média das marcadas* ignora as vias nos dois modos.
 - **Aviso quando o EQ é de outra medição.** Se você escolher uma medição diferente daquela em que o EQ foi calculado, o quadro *Desvio do alvo* diz isso.
 - **Trabalho não salvo aparece no topo**, com um ponto no botão *Salvar*. Se o navegador não conseguir guardar o rascunho automático (por falta de espaço, por exemplo), o app avisa, oferece *Salvar projeto* e pergunta antes de fechar.
-- **Só o passo da vez começa aberto.** Ao concluir um passo, o próximo que falta se abre. O app não fecha os que você abriu. O *Gerador de sinal* começa fechado.
+- **Só o passo da vez começa aberto.** Ao concluir um passo, o próximo que falta se abre. O app não fecha os que você abriu (mudou na 1.45.0: agora só um fica aberto por vez). O *Gerador de sinal* começa fechado.
 - Projetos salvos antes abrem normalmente.
 
 ## Novidades da versão 1.37.0
@@ -306,6 +319,7 @@ Aparece no gráfico, ao vivo e na medição ativa, com as faixas ruins, uma faix
 | ? | abre a ajuda | Esc | fecha painéis e solta o cursor |
 | + e − | nível do ruído rosa ou da música, ±1 dB | Ctrl/⌘ + Z | desfaz a exclusão, com o aviso na tela |
 | F | amplia os dois gráficos ou volta | Esc | também sai da ampliação |
+| M | abre ou fecha a lista de medições sobre os gráficos | | |
 | ← e → | com o foco no gráfico, move o cursor (Shift: 1 oitava) | Enter | com o foco no gráfico, fixa o cursor |
 
 Os atalhos podem ser desligados no painel *Como ler*.
@@ -400,6 +414,11 @@ O índice **não é probabilidade nem porcentagem de acerto**. É uma nota de tr
 | Cancelamentos (nulos) | vales estreitos e profundos | nunca recebem reforço |
 | Microfone / processamento | nome do dispositivo e ajustes da trilha de áudio | microfone embutido, AGC/eco/ruído ativos |
 | Sala (opcional) | dimensões → modos axiais e frequência de Schroeder | até onde o EQ faz sentido |
+
+### Como melhorar uma nota baixa
+Abra **Como melhorar a medição** e siga a ordem. Os pontos de cada causa saem da própria conta da nota, refeita sem aquela causa; por isso a soma pode passar da diferença total. A nota estimada supõe que tudo o que não é da sala foi resolvido, e não é garantia. Quando a gravação é quase só ruído, o app não estima: pede para resolver primeiro o sinal.
+- **Ruído**: mostra quantos dB faltam, quanto o volume ainda pode subir e quanto o ruído cai com sweep mais longo e mais repetições.
+- **Caixa que não desce**: se o sinal some no extremo grave porque a caixa não toca ali, o app sugere começar a faixa do Auto-EQ onde ela responde. A nota passa a valer só para essa faixa.
 
 Os limites ficam em **Critérios de qualidade e ambiente**. Se a nota ficar abaixo de 50, o app pede confirmação antes de calcular o EQ.
 A **Sala de demonstração** simula 3 posições de microfone (sweep, modos, reverberação e ruído; uma delas sobre a mesa) e passa pelo mesmo caminho de análise.

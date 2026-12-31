@@ -302,16 +302,16 @@
     const at = cur, others = xo.ways.filter((_, k) => k !== i).map(x => x.name).join(', ');
     if (!confirm(`Medir a via "${w.name}"\n\n• Toque SOMENTE esta via (mute/desligue: ${others}).\n• Filtro de proteção ativo no DSP: ${prot}.\n• Sweep de ${w.f1} Hz a ${A.fmtHz(KINDS[w.kind].f2)} Hz.\n• Microfone na posição ${cur + 1}, sem mexer até medir todas as vias.\n\nContinuar?`)) return;
     if (w.kind === 'tweeter' && prot === 'nenhum' && w.f1 < 1500 && !confirm('ATENÇÃO: agudo sem filtro de proteção e sweep começando abaixo de 1,5 kHz pode danificar o tweeter. Medir mesmo assim?')) return;
-    busy = true;
+    busy = true; let nova = null;
     try {
       const rec = await A.recordSweeps({ f1: +w.f1 || 15, f2: KINDS[w.kind].f2, out: w.out, label: w.name });
       const m = A.processSweep({ ...rec, name: `Via ${w.name}${at ? ` · P${at + 1}` : ''}` });
       m.session = sessionId; m.xoWay = i; m.xoRange = wayRange(w, m); m.prot = { ...w.prot }; // filtro ativo durante ESTA medição
       A.addMeasurement(m); setId(w, m.id, at); res = null; save();
       const q = A.quality(m);
-      A.setStatus(`Via ${w.name} medida · índice de qualidade ${q.score}/100` + (q.score < 50 ? ' — refaça a medição antes de calcular' : ''));
+      A.setStatus(`Via ${w.name} medida · índice de qualidade ${q.score}/100` + (q.score < 50 ? ' — refaça a medição antes de calcular' : '')); nova = m;
     } catch (e) { A.toast('Erro: ' + e.message, { err: true }); console.error(e); }
-    busy = false; render(); A.redraw();
+    busy = false; render(); A.redraw(); if (nova) A.nameNew(nova, { fixa: true });
   }
 
   // ---------------- Cálculo ----------------
@@ -416,7 +416,7 @@
     const rec = await A.recordSweeps({ f1: 15, f2: 22000, out: 'lr', label: 'sistema completo' });
     const m = A.processSweep({ ...rec, name: 'Sistema completo (verificação)' }); m.session = sessionId; m.xoSum = true;
     A.addMeasurement(m); xo.verifyId = m.id; save(); render(); A.redraw();
-    A.setStatus('Sistema completo medido · resultado no passo 3');
+    A.setStatus('Sistema completo medido · resultado no passo 3'); A.nameNew(m, { fixa: true });
     } catch (e) { A.setStatus('Parado'); A.toast('Erro: ' + e.message, { err: true }); console.error(e); } finally { busy = false; }
   }
   function verifyReport() {

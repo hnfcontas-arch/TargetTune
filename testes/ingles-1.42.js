@@ -29,5 +29,9 @@ try {
 const pt = require('../dsp.js'), en = require('../en/dsp.js');
 ok(Object.keys(pt).join() === Object.keys(en).join() && Object.keys(pt).length > 20, `as duas exportam as mesmas ${Object.keys(pt).length} funções e constantes`);
 
+// a licença mostrada em Sobre é a do arquivo LICENSE, nas duas línguas
+const lic = fs.readFileSync(path.join(raiz, 'LICENSE'), 'utf8').trim();
+for (const f of ['index.html', 'en/index.html']) ok((fs.readFileSync(path.join(raiz, f), 'utf8').match(/<pre id="aboutLic"[^>]*>([\s\S]*?)<\/pre>/) || [])[1] === lic, `${f}: a janela Sobre traz a licença do arquivo LICENSE`);
+
 console.log(falhas ? '\nHÁ FALHAS.' : '\nTudo certo.');
 process.exit(falhas ? 1 : 0);

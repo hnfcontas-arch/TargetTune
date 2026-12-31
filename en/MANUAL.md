@@ -51,7 +51,7 @@ If you choose to save and then cancel in the save window, nothing is deleted. In
 
 ## The screen
 - **Top**: logo and project name on the left; the work mode in the center (**Room / EQ** or **Ways / Crossover**); on the right, the input level meters, the **New**, **Open** and **Save** buttons, **How to read** and the theme button (sun = switch to light, moon = back to dark). The theme choice is stored in this browser.
-- **Right panel, in numbered steps.** The title of each step always shows its number and tells whether the step is pending, done (green check mark) or needs attention (amber warning), with a one-line summary. Click the title to open or close it. Only the current step starts open; when you finish a step, the next pending one opens. The app does not close the steps you opened.
+- **Right panel, in numbered steps.** The title of each step always shows its number and tells whether the step is pending, done (green check mark) or needs attention (amber warning), with a one-line summary. Click the title to open or close it. Only one step is open at a time: opening one collapses the others. When you activate the audio in step 1, or measure the last way, the app moves on to the next step. After you measure a position it stays in the measuring step, so you can measure the next ones.
   - *Room / EQ*: 1 Equipment (interface, microphone, processor) · 2 Measure · 3 Analyze (measurements, quality, criteria) · 4 Correct (target curve, Auto-EQ) · 5 Export and check.
   - *Ways / Crossover*: 1 Equipment and system (includes the questionnaire) · 2 Measure each way · 3 Calculate, verify and export · Support (measurements, quality and target).
 - **Basic** and **Advanced**, at the top of the panel, show only the essential settings or all of them. In Basic, the advanced settings remain in effect, and the app tells you if any of them differs from the default.
@@ -165,6 +165,15 @@ The index **is not a probability or a percentage of accuracy**. It is a screenin
 - **Repetitions that differ in part of the range also fail the measurement.** If the repetitions differ over half an octave in a row or more (outside what is already noise), an error appears, the score drops and the criterion **Widest range with differing repetitions** fails.
 - **Distortion** is assessed up to about 9.8 kHz. Harmonics can only be measured up to near the end of the sweep (22 kHz), so above that it is not measured.
 - **Very reverberant rooms**: long reverberation is not mistaken for background noise. In these rooms, the recording of each sweep lasts up to 5 s longer.
+
+**How to improve the measurement** lists the causes in order, how many points each one costs, what to do and the estimated score. It opens from the name dialog, from the score in the measurement list and from the Quality panel.
+- The points of each cause come from the score calculation itself, redone without that cause, so they may add up to more than the total difference. The estimate assumes that everything that does not belong to the room was solved; it is not a guarantee.
+- **Noise**: shows how many dB are missing, how much the volume can still rise and how much the noise drops with a longer sweep and more repetitions.
+- **Loudspeaker that does not go low enough**: if the signal disappears in the lowest range because the loudspeaker does not play there, the app suggests starting the Auto-EQ range where it responds. The score then applies only to that range.
+- If the recording is almost only noise, there is no estimate: solve the signal first.
+- **No sound, or no reference**: if the microphone recorded only silence or leakage inside the interface, or the sweep was missing from the reference in some repetition, the score is 0 and the diagnosis says which one failed. While measuring, the app checks the reference in every repetition and stops with a warning instead of saving a wrong curve.
+- **Low coherence**: the phase tells whether the delay is right. If it is wrong, the app says by about how much; if it is right, it points to distance from the loudspeaker or to noise.
+- **Same spot**: when a sweep looks like it was made in the same place as another one, the app warns you in the name dialog and in the average. Pink-noise captures are not compared.
 
 The limits are in **Quality criteria and environment** (step 3, Analyze). If the score is below 50, the app asks for confirmation before calculating the EQ.
 
@@ -293,6 +302,9 @@ The calibration is stored in this browser, one per interface and channel. **It i
 The A and C curves follow the formulas of IEC 61672-1, and the microphone calibration file is taken into account. Even so, it is for guidance only: it does not replace a certified sound level meter for reports or inspections.
 
 ### Measurement list
+- **List over the charts**: the **Measurements** button above the charts (or the **M** key) opens a floating list to check and uncheck curves at normal size. Drag it by the title; double-click the title to put it back. It shows the color, the value at the cursor and the score of each measurement.
+- **Unchecking the active measurement also hides it.** Clicking a name makes it active and checks it again.
+- **Name after each measurement**: when a sweep or capture ends, the app asks for the name and suggests one. Enter saves; Esc keeps the suggestion. A name ending in a number continues the series. You can turn this off in the dialog or in step 2.
 - **Overlaying curves**: check the curves in the list, or use **Overlay all** and **Active only**. The chart shows the names and the value of each one at the cursor frequency. The active measurement is a solid line; each of the others has its own dash pattern.
 - **Match levels on screen** puts all of them at the height of the active curve, to compare only the tonal balance. The data do not change.
 - Click the color square to change the color of a curve, and the name of a measurement to make it active.
@@ -313,18 +325,18 @@ With an average of several positions, the highlighted EQ result is the average d
 ### Environments
 In step 4, Target curve, choose under **Environment** and the app fills in the bass boost, the high-frequency drop, the tolerance and the RT60 and C50 limits. It is a starting point, not a standard. Changing the curve by hand goes back to **Custom**.
 
-| Environment | Lows | Highs | Max. RT60 | Source |
-|---|---|---|---|---|
-| Home / home theater | +6 dB | −0.9 dB/oct from 1 kHz | 0.6 s | handout |
-| Home, average preference (Olive) | +6.5 dB | −0.7 dB/oct from 1 kHz | 0.6 s | handout |
-| Cinema (X-curve) | 0 | −3 dB/oct from 2 kHz | 0.8 s | app approximation |
-| PA / live show | +6 dB | −1.4 dB/oct from 1.5 kHz | 1.5 s | handout |
-| PA / live show, more bass | +8 dB | −1.2 dB/oct from 1.5 kHz | 1.5 s | handout |
-| Church with music | +3 dB | −1 dB/oct from 2 kHz | 1.5 s | handout |
-| Church, speech only | 0 | −1 dB/oct from 2 kHz | 1.0 s | app suggestion |
-| Open field | +6 dB | −0.3 dB/oct from 2 kHz | 1.5 s | app suggestion |
+| Environment | Lows | Highs | Max. RT60 |
+|---|---|---|---|
+| Home / home theater | +6 dB | −0.9 dB/oct from 1 kHz | 0.6 s |
+| Home, average preference (Olive) | +6.5 dB | −0.7 dB/oct from 1 kHz | 0.6 s |
+| Cinema (X-curve) | 0 | −3 dB/oct from 2 kHz | 0.8 s |
+| PA / live show | +6 dB | −1.4 dB/oct from 1.5 kHz | 1.5 s |
+| PA / live show, more bass | +8 dB | −1.2 dB/oct from 1.5 kHz | 1.5 s |
+| Church with music | +3 dB | −1 dB/oct from 2 kHz | 1.5 s |
+| Church, speech only | 0 | −1 dB/oct from 2 kHz | 1.0 s |
+| Open field | +6 dB | −0.3 dB/oct from 2 kHz | 1.5 s |
 
-"Handout" means the curve comes from the reference handout, as stated in the app. The Source column applies to the curve. The RT60 and C50 limits are app suggestions: they only produce warnings and do not change the filters.
+The curves for cinema, speech-only church and open field are app approximations or suggestions. The RT60 and C50 limits are app suggestions: they only produce warnings and do not change the filters.
 
 ### Target level calculated from the measurement
 Step 4, Correct. The **Calculate target level from the measurement** button raises or lowers the target curve until it fits the active measurement. That way Auto-EQ does not waste filters on a difference in volume. **The shape does not change**: type, cutoffs, room curve and house curve stay as you set them.
@@ -404,6 +416,7 @@ Works in Room and Ways modes. It does not change measurements or calculations.
 | Z | next measurement | 1 to 8 | switches the bottom chart |
 | ? | opens the help | Esc | closes panels, releases the cursor and exits the enlarged view |
 | + and − | pink noise or music level, ±1 dB | Ctrl/⌘ + Z | undoes a deletion, while the notice is on screen |
+| M | opens or closes the measurement list over the charts | | |
 | F | enlarges both charts or goes back | Ctrl + click | locks the cursor and shows the difference |
 | ← and → | with the focus on the chart, moves the cursor (Shift: 1 octave) | Enter | with the focus on the chart, locks the cursor |
 
@@ -416,5 +429,7 @@ In Ways mode, F, ?, Esc and Ctrl/⌘ + Z work. The shortcuts can be turned off i
 - `index.html`: layout.
 
 Version history: see LEIAME.md (in Portuguese)
+
+Version, author, contact for partnerships and the full license: click the TargetTune icon or name at the top left.
 
 Author: Helthon Neves Farias · MIT + Commons Clause license: free to use, including in paid work; selling the program requires a paid license (see LICENSE)

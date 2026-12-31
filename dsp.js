@@ -877,11 +877,50 @@
 
   /* Avaliação final: findings + peso por frequência + nota.
    * m = {db, source, q:{...}, spatialStd?, positions?, coh?}; c = critérios e contexto */
+  // A gravação vale como medição? null = sim; 'mute' = o som da caixa não chegou ao microfone; 'noref' = faltou o sweep na referência em alguma repetição.
+  function captureFault(m, iLo = 0, iHi = GRID.length - 1) {
+    const q = m.q; if (m.source !== 'mic' || !q || !q.snr) return null;
+    const med = a => median(Array.from(a).slice(iLo, iHi + 1));
+    if (q.repStd && med(q.snr) < 10 && med(q.repStd) > 15) return 'noref'; // sem referência a conta divide por quase nada: dezenas de dB entre uma repetição e outra
+    if (q.peakIn < -60) return 'mute';
+    return q.arr && !q.arr.leak && q.peakIn < -35 && q.delayMs < 0.15 && !(q.jitterMs > 0.3) ? 'mute' : null; // fraco, instantâneo em todas as repetições e sem outra chegada depois: é vazamento elétrico
+  }
+  // Quanto do sweep enviado está de fato na referência gravada: perto de 1 com o cabo bom, perto de 0 só com ruído
+  function refRatio(x, sweep, fs) {
+    const N = nextPow2(x.length + sweep.length), h = new Float64Array(N), hi = new Float64Array(N), sr = new Float64Array(N), si = new Float64Array(N), w = Math.round(0.1 * fs); let k = 0, e = 0, d = 0;
+    h.set(x); sr.set(sweep); fft(h, hi); fft(sr, si); // correlação com o sweep: junta o sweep num ponto e espalha o ruído pelo resto
+    for (let i = 0; i < N; i++) { const a = h[i] * sr[i] + hi[i] * si[i], b = hi[i] * sr[i] - h[i] * si[i]; h[i] = a; hi[i] = b; }
+    fft(h, hi, true);
+    for (let i = 0; i < N; i++) { e += h[i] * h[i]; if (Math.abs(h[i]) > Math.abs(h[k])) k = i; }
+    for (let i = -w; i <= w; i++) d += h[(k + i + N) % N] ** 2;
+    return e > 0 ? d / e : 0;
+  }
+  // Dois sweeps feitos com o microfone no mesmo lugar: mesmo atraso e a mesma fase, reflexões incluídas. A poucos centímetros a fase dos agudos já é outra.
+  function samePlace(a, b, grid = GRID) {
+    if (!a || !b || !a.cx || !b.cx || a.source !== 'mic' || b.source !== 'mic' || !(Math.abs(a.delayMs - b.delayMs) <= 0.1)) return false;
+    const igual = (f0, n) => { let s = 0; for (let o = 0; o < n; o++) { let r = 0, i = 0, c = 0;
+      for (let k = 0; k < grid.length; k++) { if (grid[k] < f0 * 2 ** o || grid[k] >= f0 * 2 ** (o + 1)) continue;
+        const x = a.cx.re[k] * b.cx.re[k] + a.cx.im[k] * b.cx.im[k], y = a.cx.im[k] * b.cx.re[k] - a.cx.re[k] * b.cx.im[k], h = Math.hypot(x, y) || 1; r += x / h; i += y / h; c++; }
+      s += Math.hypot(r, i) / c / n; } return s; };
+    return igual(125, 3) >= 0.95 && igual(1000, 3) >= 0.85;
+  }
+  // Atraso que sobrou numa curva do tempo real, pela fase de 2 a 9 kHz. fit0: alinhamento da fase com o atraso atual (0 a 1); ms e fit: o melhor atraso achado.
+  function phaseDelay(ph, busca = true, grid = GRID) {
+    if (!ph || !ph.re) return null;
+    const B = [2000, 3000, 4500, 6750].map(f0 => { const v = []; for (let i = 0; i < grid.length; i++) if (grid[i] >= f0 && grid[i] < f0 * 1.5) { const h = Math.hypot(ph.re[i], ph.im[i]) || 1; v.push([2 * Math.PI * grid[i] / 1000, ph.re[i] / h, ph.im[i] / h]); } return v; });
+    const al = t => B.reduce((s, v) => { let r = 0, q = 0; for (const [w, a, b] of v) { const c = Math.cos(w * t), d = Math.sin(w * t); r += a * c - b * d; q += a * d + b * c; } return s + Math.hypot(r, q) / v.length / B.length; }, 0);
+    const fit0 = al(0); let ms = 0, fit = fit0; if (busca) for (let k = -300; k <= 300; k++) { const f = al(k * 0.04); if (f > fit) { fit = f; ms = k * 0.04; } }
+    return { fit0, ms, fit };
+  }
+  const FASE_OK = 0.6; // com o atraso certo a fase alinha acima disto mesmo longe da caixa; com atraso errado fica abaixo de 0,4
+
   function assess(m, c, grid = GRID) {
     const q = m.q || {}, F = [], add = (sev, code, title, detail) => F.push({ sev, code, title, detail });
     let iLo = grid.findIndex(f => f >= c.fLo); if (iLo < 0) iLo = 0; let iHi = grid.length - 1; while (iHi > 0 && grid[iHi] > c.fHi) iHi--;
     const w = new Float64Array(grid.length).fill(1);
-    const thrR = -20 * Math.log10(c.maxThd / 100);
+    const thrR = -20 * Math.log10(c.maxThd / 100), falha = m.semFalha ? null : captureFault(m, iLo, iHi); // semFalha: usado pelo diagnóstico
+    if (falha === 'mute') add('err', 'mute', 'O som da caixa não chegou ao microfone', 'O microfone gravou quase nada, ou só o sinal que vaza por dentro da placa. A curva não é da caixa. Confira a entrada do microfone, o cabo e o +48V, e meça de novo.');
+    if (falha === 'noref') add('err', 'noref', 'A referência falhou durante a medição', 'Em pelo menos uma repetição o sweep não apareceu na referência, e a curva saiu errada. Confira o cabo do loopback e meça de novo.');
 
     if (m.source === 'mic' || m.source === 'avg') {
       if (q.peakIn !== undefined) {
@@ -988,16 +1027,18 @@
       if (mid.length) { const t = mid.reduce((a, b) => a + b) / mid.length, fs_ = 2000 * Math.sqrt(t / c.room.V);
         if (c.fHi > 4 * fs_) add('info', 'schroeder', `Faixa de EQ vai além da região modal`, `Frequência de Schroeder ≈ ${Math.round(fs_)} Hz. Acima de ~${Math.round(4 * fs_)} Hz a sala é “estatística”: prefira poucos filtros largos e suaves.`); }
     }
+    if (m.same && m.same.length) add('warn', 'same', 'Posições repetidas na média', `${m.same.map(g => g.join(', ')).join('; ')}: o microfone parece ter ficado no mesmo lugar. A média conta esse ponto mais de uma vez e não mostra como o som muda pela área.`);
+    if (falha) w.fill(0);
     // Suaviza o peso (evita degraus) e calcula a cobertura
     const ws = smooth(Array.from(w, v => 10 * Math.log10(Math.max(v, 1e-4))), 12, grid).map(v => Math.pow(10, v / 10));
     let cov = 0; for (let i = iLo; i <= iHi; i++) cov += ws[i] >= 0.5 ? 1 : 0; cov /= (iHi - iLo + 1);
     if (cov < 0.6) add('warn', 'cov', 'Pouca faixa confiável', `Só ${(cov * 100).toFixed(0)}% da faixa de ajuste tem confiança adequada. O EQ calculado será parcial.`);
     const nErr = F.filter(f => f.sev === 'err').length, nWarn = F.filter(f => f.sev === 'warn').length;
     // ÍNDICE HEURÍSTICO (não é probabilidade nem percentual de confiança): base pela cobertura − penalidade por alerta.
-    const cohPen = Math.min(40, 60 * cohOut), base = 100 * (0.4 + 0.6 * cov), score = Math.max(0, Math.min(100, Math.round(base - 25 * nErr - 7 * nWarn - cohPen)));
+    const cohPen = Math.min(40, 60 * cohOut), base = 100 * (0.4 + 0.6 * cov), score = falha ? 0 : Math.max(0, Math.min(100, Math.round(base - 25 * nErr - 7 * nWarn - cohPen)));
     const rating = score >= 75 ? 'Boa' : score >= 50 ? 'Aceitável — revise os alertas' : 'Insuficiente — refaça a medição';
     F.sort((a, b) => ({ err: 0, warn: 1, info: 2 }[a.sev] - { err: 0, warn: 1, info: 2 }[b.sev]));
-    const components = { coverage: cov, base, errors: nErr, errPen: 25 * nErr, warnings: nWarn, warnPen: 7 * nWarn, cohPen };
+    const components = { coverage: cov, base, errors: nErr, errPen: 25 * nErr, warnings: nWarn, warnPen: 7 * nWarn, cohPen, falha };
     // critérios verificáveis, cada um com o valor medido e o limite usado (null = não medido nesta medição)
     const sl = a => Array.from(a).slice(iLo, iHi + 1), crit = [];
     crit.push({ name: 'SNR mediana na faixa', value: q.snr ? median(sl(q.snr)) : null, unit: 'dB', limit: `≥ ${c.minSnr}`, ok: q.snr ? median(sl(q.snr)) >= c.minSnr : null });
@@ -1013,6 +1054,99 @@
     if (c.minC50 > 0) { const v = q.rt ? c50Mid(q.rt) : null; crit.push({ name: 'Clareza C50 (500 Hz a 2 kHz)', value: v, unit: 'dB', limit: `≥ ${c.minC50}`, ok: v === null ? null : v >= c.minC50 }); }
     if (m.spatialStd) crit.push({ name: 'Desvio entre posições (mediana)', value: median(sl(m.spatialStd)), unit: 'dB', limit: `≤ ${c.maxSpatial}`, ok: median(sl(m.spatialStd)) <= c.maxSpatial });
     return { findings: F, weight: Float64Array.from(ws), noBoost: nulls.mark, nulls: nulls.list, score, rating, coverage: cov, components, criteria: crit };
+  }
+
+  /* Diagnóstico: o que derrubou a nota de uma medição, quanto cada causa custa e o que fazer.
+   * A perda de cada causa sai da própria conta da nota: refaz a avaliação como se aquela causa não existisse.
+   * onde: 'medir' = melhora medindo de outro jeito; 'equip' = equipamento; 'sala' = do ambiente, repetir a medição não muda.
+   * Devolve { score, best, items: [{code, onde, gain, title, why, steps, act}] }; best = nota estimada sem as causas que não são da sala (null: quase não há sinal, não dá para estimar). */
+  function diagnose(m, c, grid = GRID) {
+    const q = m.q || {}, a = assess(m, c, grid), has = k => a.findings.some(f => f.code === k && f.sev !== 'info'), bruta = x => x.components.falha ? 0 : x.components.base - x.components.errPen - x.components.warnPen - x.components.cohPen;
+    const n0 = x => x.toFixed(0), hz = f => f >= 1000 ? (f / 1000).toFixed(1).replace('.', ',') + ' kHz' : f.toFixed(0) + ' Hz', tit = k => (a.findings.find(f => f.code === k) || {}).title;
+    let iLo = Math.max(0, grid.findIndex(f => f >= c.fLo)), iHi = grid.length - 1; while (iHi > iLo && grid[iHi] > c.fHi) iHi--;
+    const mq = o => x => ({ ...x, q: { ...x.q, ...o } }), items = []; // sem: a mesma medição sem aquela causa
+    const add = (code, onde, title, why, steps, sem, act) => { items.push({ code, onde, title, why, steps: steps.filter(Boolean), act: act || null, sem }); };
+    const pico = q.peakIn, folga = pico !== undefined ? Math.floor(-6 - pico) : null, falha = a.components.falha, mudo = !!falha || !!q.snr && has('snr') && median(Array.from(q.snr).slice(iLo, iHi + 1)) < 10, forte = has('clip') || has('thd') && !mudo; // mudo: quase só ruído na gravação; distorção, repetição e tempo medidos aí não querem dizer nada
+    if (falha === 'mute') add('mute', 'medir', tit('mute'), q.peakIn < -60 ? `O pico foi de ${n0(pico).replace('-', '−')} dBFS, praticamente silêncio.` : 'O único sinal chegou no instante zero, sem o tempo que o som leva para atravessar o ar. É vazamento dentro da placa.',
+      ['Confira se a Placa de entrada e o canal do microfone são os certos.', 'Confira o cabo, o +48V e o ganho do microfone.', 'Confira se a caixa tocou: canal de saída, mute no processador e amplificador ligado.', 'Use Checar níveis antes de medir de novo.'], x => ({ ...x, semFalha: true }), 'levels');
+    if (falha === 'noref') add('noref', 'equip', tit('noref'), 'As repetições diferem em dezenas de dB: em uma delas, pelo menos, o app não recebeu o sweep de volta para comparar. O microfone pode ter gravado bem.',
+      ['Confira o cabo da saída da placa para a entrada de referência: encaixe, mau contato e canal certo.', 'Confira o ganho da entrada de referência.', 'Se o cabo falhar de novo, use a referência interna.', 'Feche outros programas de áudio, que também podem cortar a gravação.'], x => ({ ...x, semFalha: true }), 'levels');
+    // nível
+    if (has('clip')) add('clip', 'medir', tit('clip'), 'Com a entrada saturada, a curva inteira sai errada. É o primeiro item a corrigir.',
+      [`Baixe o ganho do microfone na placa uns ${Math.max(6, Math.ceil(pico + 12))} dB. O pico ideal fica entre −20 e −6 dBFS.`, 'Se a luz de pico da placa ainda acender, baixe também o volume da caixa.', 'Use Checar níveis antes de medir de novo.'], mq({ peakIn: -12 }), 'levels');
+    if (has('low') && !falha) add('low', 'medir', tit('low'), `O pico foi de ${n0(pico).replace('-', '−')} dBFS. O ideal é entre −20 e −6.`,
+      ['Suba primeiro o volume da caixa ou do amplificador: isso afasta o sinal do ruído da sala.', 'Se a caixa já estiver alta, suba o ganho do microfone na placa e confira o +48V.', 'Use Checar níveis antes de medir de novo.'], mq({ peakIn: -12 }), 'levels');
+    if (has('proc')) add('proc', 'equip', tit('proc'), 'O sistema está mudando o volume e cortando sons do microfone durante a medição.',
+      ['No Mac, com o app medindo, abra a Central de Controle, clique em Modo Mic e escolha Padrão.', 'No Windows, desligue as melhorias de áudio nas propriedades do microfone.', 'Prefira um microfone de medição ligado à placa de áudio.'], mq({ processing: false }));
+    if (has('mic')) add('mic', 'equip', tit('mic'), 'Esse tipo de microfone não mede bem os graves, e a curva dele entra junto na medição.',
+      ['Escolha a placa de áudio com o microfone de medição em Placa de entrada.', 'Se não tiver um, use o resultado só para comparar posições, não para calcular EQ.'], x => x);
+    // ruído
+    if (has('snr') && q.snr && !falha) {
+      const bom = i => q.snr[i] >= c.minSnr, gap = Math.round(PPO / 6); let best = [0, -1], s0 = -1, last = -1; // maior trecho contínuo acima do limite, tolerando falhas de 1/6 de oitava
+      for (let i = iLo; i <= iHi; i++) if (bom(i)) { if (s0 < 0 || i - last > gap) s0 = i; last = i; if (last - s0 > best[1] - best[0]) best = [s0, last]; }
+      const [b0, b1] = best, temFaixa = b1 - b0 >= PPO, lvl = temFaixa ? median(Array.from(m.db).slice(b0, b1 + 1)) : 0;
+      const fora = !mudo && temFaixa && b0 - iLo >= PPO / 4 && median(Array.from(m.db).slice(iLo, b0)) < lvl - 12; // embaixo a caixa quase não toca: ali não falta silêncio, falta caixa
+      const ini = fora ? b0 : iLo, ruins = []; for (let i = ini; i <= iHi; i++) if (!bom(i)) ruins.push(i);
+      const falta = ruins.length ? Math.max(1, Math.ceil(c.minSnr - ruins.map(i => q.snr[i]).sort((x, y) => x - y)[Math.floor(ruins.length * 0.1)])) : 0, grave = ruins.length && grid[ruins[Math.floor(ruins.length / 2)]] < 200;
+      const lim = x => ({ ...x, q: { ...x.q, snr: new Float64Array(grid.length).fill(99), thdR: x.q.thdR ? Array.from(x.q.thdR, (v, i) => q.snr[i] > c.minSnr ? v : 99) : x.q.thdR } }); // onde havia ruído a distorção não foi medida
+      const T = q.T, R = q.reps, seg = T && T < 12 ? 12 : 0, rep = R && R < 4 ? 4 : 0, ganhoT = (seg ? 10 * Math.log10(seg / T) : 0) + (rep ? 10 * Math.log10(rep / R) : 0);
+      const passos = mudo ? ['Confira primeiro se o som chega: placa e canal de saída, mute no processador, amplificador ligado e volume.', 'Confira a entrada: placa e canal do microfone, cabo, +48V e ganho.', 'Use Testar saída e depois Checar níveis. Só meça quando o sinal ficar 30 dB acima do ruído.'] : [];
+      if (fora) passos.push(c.via ? `Abaixo de ${hz(grid[b0])} esta via quase não toca, e silêncio não resolve isso. Confira no passo 1 a partir de que frequência ela deve tocar.` : `Abaixo de ${hz(grid[b0])} a caixa quase não toca nesta medição, e silêncio não resolve isso. Comece a faixa do Auto-EQ em ${hz(Math.ceil(grid[b0]))}: o EQ não deve reforçar o que a caixa não reproduz.`);
+      if (falta && !mudo) {
+        if (forte) passos.push('Não suba o volume: a medição já mostra distorção ou saturação. Ganhe por silêncio e por tempo de sweep.');
+        else if (folga !== null && folga >= 3) passos.push(`Suba o volume da caixa uns ${Math.min(folga, Math.max(3, falta))} dB. O pico foi de ${n0(pico).replace('-', '−')} dBFS e pode chegar a −6. Subir só o ganho do microfone não ajuda, porque o ruído sobe junto.`);
+        else passos.push('A entrada já está perto do limite. Para ganhar volume, suba a caixa e baixe o ganho do microfone na mesma medida.');
+        if (ganhoT >= 2) passos.push(`Use sweep de ${seg || T} s com ${rep || R} repetições: o ruído cai cerca de ${n0(ganhoT)} dB sem aumentar o volume.`);
+        passos.push(grave ? 'O ruído está nos graves: desligue ar-condicionado, exaustor e geladeira, espere passar o trânsito e ponha o pedestal sobre um tapete ou espuma.' : 'O ruído está nos médios e agudos: desligue ventiladores e projetores, feche portas e janelas e peça silêncio total durante o sweep.');
+        passos.push('Se der, aproxime o microfone da caixa: metade da distância dá até 6 dB a mais de som direto.');
+      }
+      add('snr', 'medir', mudo ? 'O som da caixa quase não chega ao microfone' : tit('snr'), mudo ? 'A gravação é quase só ruído. Enquanto isso não mudar, os outros itens não importam.' : falta ? `Faltam cerca de ${falta} dB entre o som da caixa e o ruído nos piores trechos.` : 'O sinal só some no extremo grave, onde a caixa não responde.', passos, lim,
+        mudo ? 'levels' : fora ? { k: 'range', lo: Math.ceil(grid[b0]) } : ganhoT >= 2 ? { k: 'sweep', T: seg || T, reps: rep || R } : null);
+    }
+    if (has('thd') && !mudo) add('thd', 'medir', tit('thd'), 'A caixa, o amplificador ou o microfone passou do limite durante o sweep.',
+      ['Baixe o volume da caixa 6 dB e meça de novo.', has('snr') && 'Como também há ruído, compense com sweep mais longo e mais repetições, não com volume.', 'Se a distorção continuar igual em volume baixo, procure algo vibrando, um limitador ligado no processador ou um alto-falante com defeito.', 'Se ela só aparece no extremo grave, comece a faixa do Auto-EQ acima dali.'], mq({ thdR: undefined }));
+    // repetições e tempo
+    if (has('rep') && !mudo) add('rep', 'medir', tit('rep'), 'Alguma coisa mudou entre um sweep e outro.',
+      ['Use pedestal. Não segure o microfone nem fique perto dele durante o sweep.', 'Ninguém deve andar, falar ou mexer em portas até o fim.', 'Feche outros programas: um corte no áudio estraga uma das repetições.', q.reps && q.reps < 4 && 'Use 4 repetições, para uma falha pesar menos na média.'], mq({ repStd: undefined }), q.T && q.reps < 4 ? { k: 'sweep', T: q.T, reps: 4 } : null);
+    if (has('jit') && !mudo) add('jit', 'equip', tit('jit'), 'A entrada e a saída não estão no mesmo relógio.', ['Use a mesma placa para o microfone e para a caixa.', 'Ligue a caixa por cabo, sem Bluetooth nem AirPlay.', 'Feche outros programas de áudio e meça de novo.'], mq({ jitterMs: 0 }));
+    if (has('time') && !mudo) add('time', 'medir', tit('time'), 'O app não achou o momento em que o som chegou ao microfone.', ['Confira se a caixa certa está tocando e se o microfone recebe sinal.', 'Suba o volume e use Checar níveis.', 'Feche outros programas de áudio e meça de novo.'], mq({ arr: null }), 'levels');
+    if (has('leak') && !mudo) add('leak', 'equip', tit('leak'), 'O sinal que vai para a caixa também entra direto pela placa.', ['Desligue o Direct Monitor (monitoração direta) da placa.', 'Afaste o cabo do microfone dos cabos de saída.', 'Suba o volume da caixa.'], mq({ arr: null }));
+    if (has('lat') && !falha) add('lat', 'equip', tit('lat'), 'O som passa por um caminho sem fio ou por um aparelho que processa o áudio.', ['Ligue a caixa por cabo.', 'Desligue modos de som, equalização automática e sincronismo do receiver ou da TV.'], mq({ delayMs: undefined }));
+    // tempo real
+    if ((has('coh') || has('cohout')) && m.coh) {
+      const al = cohAlert(m.coh, c.cohThr, grid, 40, 16000, m.phase), k = al ? al.cause : 'part', fd = k === 'delay' || k === 'all' || k === 'sala' ? phaseDelay(m.phase, true, grid) : null, alto = !forte && folga !== null && folga >= 3 && `Suba o volume da caixa: o pico foi de ${n0(pico).replace('-', '−')} dBFS e pode chegar a −6.`;
+      const longe = k === 'sala' && fd.fit < 0.93, erro = k !== 'sala' && fd && fd.fit >= FASE_OK && Math.abs(fd.ms) >= 0.2 ? Math.abs(fd.ms) : 0; // ruído some na média e a fase fica lisa; reflexão não some
+      if (k === 'sala') add('coh', 'medir', longe ? 'Pouco som direto para medir com ruído rosa' : 'Coerência baixa por ruído', longe ? `O atraso está certo. O mais provável é que o microfone esteja longe da caixa e receba mais som refletido do que direto.${c.direto ? ` No sweep "${c.direto.nome}", o refletido passou do direto em ${n0(-c.direto.drr)} dB em 1 kHz.` : ''}` : 'O atraso está certo. O mais provável é ruído no lugar durante a captura.',
+        longe ? ['Para medir com ruído rosa, ponha o microfone a 2 ou 3 m da caixa. Se a coerência subir, era a distância.', 'Para medir no lugar do público, use Sweep: ele aguenta bem a reverberação.', 'Volume, silêncio e Delay finder não resolvem este caso.'] : [alto, 'Use média lenta ou infinita e espere uns 20 segundos com a curva parada antes de capturar.', 'Se o ruído não puder ser desligado, meça com Sweep.', 'Não precisa mexer no Delay finder.'], x => ({ ...x, coh: undefined }));
+      else
+      add('coh', 'medir', tit('coh') || tit('cohout'), erro ? `O atraso está errado em cerca de ${erro.toFixed(1).replace('.', ',')} ms.` : k === 'delay' ? 'A coerência cai para os agudos: o mais provável é atraso errado.' : k === 'low' ? 'A coerência é pior nos graves: há pouco sinal ou muito ruído embaixo.' : k === 'all' ? 'A coerência é baixa em quase tudo: o microfone e a referência não combinam.' : 'Parte do que chega ao microfone não vem do sinal enviado.',
+        [k !== 'low' && 'Use o Delay finder com o microfone já no lugar e repita sempre que mudar o microfone de posição.', k === 'all' && 'Confira se a referência é o mesmo sinal que vai para a caixa.', alto, 'Use média lenta ou infinita e espere uns 20 segundos com a curva parada antes de capturar.', 'Em lugar barulhento ou reverberante, meça com Sweep: ele aguenta bem mais ruído que o ruído rosa.'],
+        x => ({ ...x, coh: undefined }), k === 'delay' || k === 'all' ? 'delay' : null);
+    }
+    // o que é do lugar
+    if (has('refl') && !mudo) {
+      const r = q.reflections.filter(x => x.db > c.reflDb).sort((x, y) => y.db - x.db)[0];
+      add('refl', 'medir', tit('refl'), `A mais forte chega ${r.ms.toFixed(1).replace('.', ',')} ms depois do som direto, com ${r.m.toFixed(1).replace('.', ',')} m a mais de caminho.`,
+        [r.m < 1 ? 'O caminho extra é curto: procure mesa, encosto, console ou parede bem perto do microfone ou da caixa e afaste-os.' : 'O caminho extra é longo: o mais provável é piso, teto ou parede. Afaste o microfone da parede e tente outra altura.', 'Ponha o microfone em pedestal, na altura dos ouvidos, sem nada entre ele e a caixa.', 'Mude o microfone 50 cm e meça de novo. Se a reflexão continuar igual, ela é da caixa ou da sala: aceite-a e use a média de várias posições.'], mq({ reflections: [] }));
+    }
+    if (has('rt') && !falha) add('rt', 'sala', tit('rt'), 'É a sala, não a medição: medir de novo no mesmo lugar não muda este item.',
+      ['Se for igreja, galpão ou show, escolha o ambiente na curva-alvo: o limite de reverberação sobe para o tipo de lugar.', 'Meça mais perto da caixa se quiser ver mais a caixa e menos a sala.', 'Limite o EQ aos graves. Reverberação se reduz com cortina, tapete e painéis.'], mq({ rt: undefined }));
+    if (has('pos')) add('pos', 'sala', tit('pos'), 'Cada lugar ouve um grave diferente. O app já suaviza o EQ nesses trechos.', ['Meça mais posições, todas dentro da área de escuta.', 'Não misture na média lugares muito distantes entre si.'], x => ({ ...x, spatialStd: undefined }));
+    if (has('same')) add('same', 'medir', tit('same'), `${m.same.map(g => g.join(', ')).join('; ')}: atraso e reflexões são iguais, como se o microfone não tivesse mudado de lugar.`, ['Deixe marcada só uma de cada grupo e calcule a média de novo.', 'Mude o microfone de 30 a 50 cm entre uma posição e outra, dentro da área de escuta.'], x => ({ ...x, same: undefined }));
+    const src = (m.sourceFindings || []).filter(s => s.sev === 'err'), pos = [...new Set(src.map(s => s.pos))];
+    if (pos.length) add('src', 'medir', 'Há posição com problema dentro da média', `${pos.slice(0, 3).join(', ')}${pos.length > 3 ? '…' : ''}: a falha dessa medição entra na média.`, ['Desmarque ou refaça essa medição e calcule a média de novo.', 'Abra o diagnóstico dela para ver a causa.'], x => ({ ...x, sourceFindings: (x.sourceFindings || []).filter(s => s.sev !== 'err') }));
+    // perdas: cada causa sozinha e todas as que não são da sala juntas
+    const semMic = x => ({ ...c, deviceLabel: x ? '' : c.deviceLabel }), nota = bruta(a);
+    for (const it of items) it.gain = Math.max(0, Math.round(bruta(assess(it.sem(m), semMic(it.code === 'mic'), grid)) - nota));
+    let limpa = m; for (const it of items) if (it.onde !== 'sala') limpa = it.sem(limpa);
+    const boa = assess(limpa, semMic(items.some(i => i.code === 'mic')), grid), best = mudo ? null : Math.max(a.score, boa.score);
+    let tudo = limpa; for (const it of items) if (it.onde === 'sala') tudo = it.sem(tudo);
+    const resto = 60 * (1 - assess(tudo, semMic(true), grid).coverage); // o que sobra de faixa perdida vem dos cancelamentos
+    if (resto >= 5 && !mudo) items.push({ code: 'null', onde: 'sala', gain: Math.round(resto), title: 'Cancelamentos na faixa de ajuste', why: 'São vales da combinação de caixa, sala e posição do microfone. O app não os reforça e conta menos esses trechos.', steps: ['Meça de 3 a 9 posições e faça a média: vales de um ponto só se diluem.', 'Se o vale aparece em todas, mude a caixa de lugar em relação à parede.'], act: null });
+    const peso = { mute: -1, noref: -1, clip: 0, ...(mudo && { snr: 0 }), time: 1, proc: 2 }; // o que invalida o resto vem primeiro
+    items.sort((x, y) => (x.onde === 'sala') - (y.onde === 'sala') || (peso[x.code] ?? 9) - (peso[y.code] ?? 9) || y.gain - x.gain);
+    for (const it of items) { delete it.sem; if (typeof it.act === 'string') it.act = { k: it.act }; }
+    return { score: a.score, best, items };
   }
 
   const wallDist = x => 343 / (4 * x); // distância (m) ↔ frequência (Hz) do 1º cancelamento da parede atrás da caixa
@@ -2034,19 +2168,20 @@
     return { ok: true, coverage, offset, diff, trend, trendPeak: peak, rms: rms(use.map(i => diff[i])), fine: rms(use.map(i => diff[i] - trend[i])), max, fMax, range: [f0, f1], bands, time };
   }
   // Aviso de coerência baixa: null quando está boa; senão as faixas ruins e a causa mais provável pelo formato da queda
-  function cohAlert(coh, thr = 0.7, grid = GRID, f1 = 40, f2 = 16000) {
+  function cohAlert(coh, thr = 0.7, grid = GRID, f1 = 40, f2 = 16000, ph = null) { // ph: fase da mesma curva, para saber se o atraso está certo
     if (!coh) return null;
     const a = Math.max(0, grid.findIndex(f => f >= f1)); let b = grid.length - 1; while (b > a && grid[b] > f2) b--;
     const bad = new Uint8Array(grid.length); let n = 0; for (let i = a; i <= b; i++) if (coh[i] < thr) { bad[i] = 1; n++; }
     const frac = n / (b - a + 1); if (frac < 0.05) return null;
     const m = (x, y) => { let s = 0, c = 0; for (let i = a; i <= b; i++) if (grid[i] >= x && grid[i] < y) { s += coh[i]; c++; } return s / c; }, lo = m(40, 250), md = m(250, 2000), hi = m(2000, 16000);
-    const cause = hi < lo - 0.2 && hi <= md ? 'delay' : lo < md - 0.2 && lo < hi ? 'low' : frac > 0.5 ? 'all' : 'part';
+    let cause = hi < lo - 0.2 && hi <= md ? 'delay' : lo < md - 0.2 && lo < hi ? 'low' : frac > 0.5 ? 'all' : 'part';
+    if (ph && (cause === 'delay' || cause === 'all')) { const p = phaseDelay(ph, false, grid); if (p && p.fit0 >= FASE_OK) cause = 'sala'; }
     return { frac, level: frac > 0.5 ? 'err' : 'warn', bands: bandsBelow(bad, grid, a, b), cause, bad };
   }
 
   const api = { arrivalInfo, timeFault, preFiltered, parseSmaart, smaartToGrid, compareTraces, cohAlert, weightDb, splMeter, toneCheck, MULTI_WIN,tfPlan, tfReset, tfAdd, tfRead, bandPower, bandCenters, groupDelay, unwrapPhase, octaveIR, envelopeIR, peakDb, schroederDb, stiFromIR, averageTraces, timeShift, compareFilterResponse, quantizePeq, fdwLength, arrivalIndex, onsetIndex, smoothCx, binsToGridCx, positionReport, fft, nextPow2, logGrid, GRID, PPO, logSweep, pinkNoise, bandNoise, bandEdges, deconvolve, windowIR, powerToGrid, irToResponse,
     smooth, varFrac, resampleToGrid, parseFreqTable, parseCxTable, importCx, targetShape, autoLevel, harmLimit, fitTarget, biquad, filterDb, eqDb, autoEQ, maxQ, naturalLow, targetFloor, repeatGap, tailFalling,
     effQ, bq, qTop, verifyEq, wallDist, c50Mid,
-    exportAPO, exportText, exportCamilla, exportBiquads, exportResponse, fdwResponse, xoSections, sectionsCx, deembed, designCrossover, designMulti, cutWarnings, wayLevels, exportSmaart, makeFir, firDb, firWav, firTxt, firBin, FIR_TAPS, mergePositions, explainXover, cxDb, exportXoverText, exportXoverCamilla, PA2, PROCESSORS, exportProcXover, exportProcRoom, q2bw, bw2q, exportPA2Xover, exportPA2Room, analyzeSweep, assess, findNulls, findReflections, roomModes, median };
+    exportAPO, exportText, exportCamilla, exportBiquads, exportResponse, fdwResponse, xoSections, sectionsCx, deembed, designCrossover, designMulti, cutWarnings, wayLevels, exportSmaart, makeFir, firDb, firWav, firTxt, firBin, FIR_TAPS, mergePositions, explainXover, cxDb, exportXoverText, exportXoverCamilla, PA2, PROCESSORS, exportProcXover, exportProcRoom, q2bw, bw2q, exportPA2Xover, exportPA2Room, analyzeSweep, assess, diagnose, captureFault, refRatio, samePlace, phaseDelay, findNulls, findReflections, roomModes, median };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DSP = api;
 })(typeof window !== 'undefined' ? window : globalThis);
