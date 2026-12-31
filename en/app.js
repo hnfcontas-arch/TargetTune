@@ -11,7 +11,7 @@
   const C = { target: '#e6e9ef', eq: '#f5c451', pred: '#4cc38a', coh: '#b9e03a', grid: '#262b35', gridMajor: '#343b48', gridMinor: '#1f242c', axis: '#9aa3b2', bg: '#16181d' };
   // Toda medição é uma linha contínua. A ativa é mais grossa e fica por cima; tracejado é só do que não foi medido (alvo, prevista, limites).
   const LINHA = { ativa: 3, outra: 1.8 };
-  // Contorno da medição selecionada: halo da cor dela e uma borda clara (escura no tema claro). traca(cor, largura) desenha a curva uma vez
+  // Contorno da medição apontada na lista (st.hl), só enquanto o mouse está nela: halo da cor dela e uma borda clara (escura no tema claro). traca(cor, largura) desenha a curva uma vez
   const destaque = (traca, cor) => { traca(cor + '40', 10); traca('#e6e9ef', 4.8); traca(cor, 2.8); };
   const FONT = '"Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
   // Tema claro/escuro. Os gráficos são desenhados com as cores do tema escuro; no claro, ink() traduz cada cor:
@@ -405,7 +405,9 @@
       const off = ovOff(mm, m), v = D.smooth(measDb(mm), sv, G).map(x => x + off); series.o.push({ id: mm.id, name: mm.name, color: mm.color, v, off }); curve(ctx, X, Y, blank(v, mm.coh), mm.color, LINHA.outra);
     }
     const mSm = m ? D.smooth(measDb(m), sv, G).map(v => v + manOff(m)) : null;
-    if (naTela(m) && st.show.meas) { series.m = mSm; const v = blank(mSm, m.coh), traca = (c, l) => curve(ctx, X, Y, v, c, l); if (series.o.length || arr) destaque(traca, m.color); else traca(m.color, LINHA.ativa); } // sozinha, não há de quem separar
+    if (naTela(m) && st.show.meas) { series.m = mSm; curve(ctx, X, Y, blank(mSm, m.coh), m.color, LINHA.ativa); }
+    const ap = st.hl && [...(series.m ? [{ id: m.id, v: mSm }] : []), ...series.o].find(c => c.id === st.hl); // apontada na lista: contorno, por cima das outras
+    if (ap) { const x = st.meas.find(q => q.id === ap.id), v = blank(ap.v, x.coh); destaque((c, l) => curve(ctx, X, Y, v, c, l), x.color); }
     const al = cohCheck(); // faixa âmbar no pé do gráfico onde a coerência está abaixo do limite
     if (al) { ctx.fillStyle = '#f5a524'; for (let i = 0; i < G.length - 1; i++) if (al.bad[i]) ctx.fillRect(X(G[i]), h - PAD.b - 4, X(G[i + 1]) - X(G[i]) + 0.5, 4); }
     if (st.show.target) { series.t = target; curve(ctx, X, Y, target, C.target, 1.5, [6, 4]); }
@@ -511,7 +513,7 @@
     for (const mm of st.meas) { if (!shown(mm) || mm === m) continue; const p = phaseOf(mm); if (!p) continue; plot(sm(p), D.cxDb(p.re, p.im), mm.color, 1.5, null, null, mm.coh); drawn++; }
     const p = phaseOf(naTela(m));
     if (p) {
-      const s = sm(p), mag = D.cxDb(p.re, p.im), traca = (c, l) => plot(s, mag, c, l, null, null, m.coh); if (drawn) destaque(traca, m.color); else traca(m.color, LINHA.ativa); drawn++;
+      const s = sm(p); plot(s, D.cxDb(p.re, p.im), m.color, LINHA.ativa, null, null, m.coh); drawn++;
       lowRead = i => `phase ${menos(Math.round(Math.atan2(s.im[i], s.re[i]) * 180 / Math.PI))}°`;
       if (eqOn && st.show.pred) { // fase prevista com o EQ: soma a fase dos filtros (biquads) à fase medida
         const F = D.sectionsCx(st.filters.filter(f => f.enabled !== false).map(f => D.bq(f, +val('eqFs'))), +val('eqFs'), G);
@@ -519,6 +521,7 @@
         plot(pr, D.cxDb(p.re, p.im), C.pred, 1.4, PRED_DASH);
       }
     }
+    const ap = st.meas.find(x => x.id === st.hl && (x === m ? naTela(m) : shown(x))), pa = ap && phaseOf(ap); if (pa) { const s = sm(pa), mag = D.cxDb(pa.re, pa.im); destaque((c, l) => plot(s, mag, c, l, null, null, ap.coh), ap.color); }
     if (st.live && st.live.ph) { const L = st.live; plot(L.ph, L.tf, `rgba(${liveRgb()},A)`, 1.8, null, i => L.coh ? Math.max(0.12, Math.min(1, L.coh[i])) : 1, L.coh); drawn++; lowRead = i => `phase ${menos(Math.round(Math.atan2(L.ph.im[i], L.ph.re[i]) * 180 / Math.PI))}°`; }
     const title = st.live ? 'Real-time phase (reference: Delay finder delay) — dimmer where coherence is low'
       : `Phase${m ? ' — ' + m.name : ''} · time reference: impulse arrival${eqOn && p && st.show.pred ? ' · dashed: predicted with the EQ (the phase of the filters)' : ''}`;
@@ -753,6 +756,14 @@
   }
   // ---------------- Selecionar e arrastar uma curva (modo Sala) ----------------
   // Clicar na curva a torna ativa; arrastar sobe ou desce só o desenho dela (m.off), para comparar com as outras
+  function apontar(id) { if ((st.hl ?? null) === id) return; st.hl = id; if (st.mode !== 'xover' && lastTop) { drawTop(); drawBottom(); } } // destaca nos gráficos a medição apontada na lista
+  for (const [lista, linha, chave] of [['bigList', '.br', 'k'], ['mList', '.item', 'mid']]) {
+    const idDe = e => { const d = e.target.closest(linha), m = d && st.meas.find(x => String(x.id) === d.dataset[chave]); return m ? m.id : null; }, el = $(lista);
+    el.addEventListener('pointerover', e => { if (e.pointerType === 'mouse') apontar(idDe(e)); }); el.addEventListener('pointerleave', () => apontar(null));
+    el.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) apontar(idDe(e)); }); el.addEventListener('focusout', () => apontar(null)); // pelo teclado também
+  }
+  // Os nomes dentro do gráfico deixam o mouse passar (para arrastar a curva que está atrás): aqui só se vê sobre qual ele está
+  const nomeEm = e => { const el = $('ovList'); if (el.hidden || !st.names) return null; const k = [...el.children].findIndex(d => { const r = d.getBoundingClientRect(); return d.querySelector('b') && r.width && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY < r.bottom; }); return k >= 0 && st.names[k] ? st.names[k].id : null; };
   let arr = null; // arraste em andamento: { m, y0, off0, moveu }
   const TOL = 9; // distância, em pixels, para "pegar" uma curva
   function curvaEm(e) {
@@ -782,11 +793,12 @@
       arr = { m, y0: e.clientY, off0: manOff(m), moveu: false }; T.setPointerCapture(e.pointerId); T.style.cursor = 'ns-resize'; drawTop();
     });
     T.addEventListener('pointermove', e => {
-      if (!arr) { const m = e.pointerType === 'mouse' && !e.buttons && curvaEm(e); T.style.cursor = !m ? '' : m.id === st.active ? 'ns-resize' : 'pointer'; return; }
+      if (!arr) { if (e.pointerType === 'mouse') apontar(nomeEm(e)); const m = e.pointerType === 'mouse' && !e.buttons && curvaEm(e); T.style.cursor = !m ? '' : m.id === st.active ? 'ns-resize' : 'pointer'; return; }
       if (!arr.moveu && Math.abs(e.clientY - arr.y0) < 3) return; // um clique tremido só seleciona
       arr.moveu = true; const [a, b] = st.y, h = lastTop.h - PAD.t - PAD.b; mudaOff(arr.m, arr.off0 - (e.clientY - arr.y0) * (b - a) / h); etiqueta(e);
     });
     const solta = desfaz => { if (!arr) return; const { m, off0, moveu } = arr; if (desfaz && moveu) mudaOff(m, off0); etiqueta(null); arr = null; T.style.cursor = ''; drawTop(); if (moveu) fimOff(m); };
+    T.addEventListener('pointerleave', () => { if (!arr) apontar(null); });
     T.addEventListener('pointerup', () => solta(false)); T.addEventListener('pointercancel', () => solta(true)); T.addEventListener('lostpointercapture', () => solta(false));
     T.addEventListener('touchstart', e => { if (e.touches.length === 1 && curvaEm(e.touches[0])) e.preventDefault(); }, { passive: false }); // no toque: arrastar a curva em vez de rolar a página
   }
@@ -2057,7 +2069,7 @@ Calculate anyway?`)) return;
     });
   }
   function setBig(k) {
-    if (k === bigOf()) return;
+    if (k === bigOf()) return; st.hl = null; // a lista apontada pode sumir da tela
     if (k && !$('vuPop').hidden) showVu(false); // o botão que o fecha some com o cabeçalho
     if (k) { document.body.classList.remove('footopen'); document.querySelectorAll('[data-foot]').forEach(b => b.setAttribute('aria-expanded', false)); document.body.dataset.big = k; scrollTo(0, 0); } else delete document.body.dataset.big;
     bigButtons(); syncBig(); redraw(); const f = document.activeElement; // o controle em foco pode ter sumido da tela
@@ -2135,7 +2147,7 @@ Calculate anyway?`)) return;
     if (!on || flut.x === null || empilhado.matches) { el.style.left = el.style.top = el.style.right = ''; return; }
     el.style.right = 'auto'; el.style.left = Math.max(4, Math.min(innerWidth - el.offsetWidth - 4, flut.x)) + 'px'; el.style.top = Math.max(4, Math.min(innerHeight - 80, flut.y)) + 'px'; // nunca sai da janela
   }
-  function showFlut(on) { flut.on = on; flutStore(); syncFlut(); if (lastTop) { renderSide(); sideRead(st.curF ?? null); } }
+  function showFlut(on) { apontar(null); flut.on = on; flutStore(); syncFlut(); if (lastTop) { renderSide(); sideRead(st.curF ?? null); } }
   $('btnFlut').onclick = () => showFlut(!flut.on);
   $('flutX').onclick = () => { showFlut(false); $('btnFlut').focus(); };
   $('sideAll').onclick = () => $('ovAll').click(); $('sideOne').onclick = () => $('ovNone').click();

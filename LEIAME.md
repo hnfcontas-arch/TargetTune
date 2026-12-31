@@ -44,7 +44,7 @@ Dois gráficos, um embaixo do outro, no mesmo eixo de frequência:
 
 ## Novidades da versão 1.45.0
 - **Arrastar a medição para comparar (modo Sala).** Clique numa curva do gráfico de magnitude para selecioná-la e arraste para cima ou para baixo. Uma etiqueta ao lado do ponteiro e a barra de leitura mostram quantos dB ela subiu ou desceu. **Zerar**, na barra, volta à altura medida. Pelo teclado, com o foco no gráfico: **Alt + ↑ ↓**, 0,5 dB por toque. Só o desenho muda: Auto-EQ, médias, desvio do alvo e exportação usam o valor medido.
-- **Contorno na medição selecionada.** Com mais de uma curva na tela, a selecionada tem borda e halo, na magnitude e na fase.
+- **Achar uma medição no gráfico.** Passe o mouse sobre o nome dela na lista (a flutuante, a da ampliação, a do painel ou os nomes dentro do gráfico): a curva ganha borda e halo, na magnitude e na fase. Ao tirar o mouse, o destaque some.
 - **Medições em linha contínua.** Nenhuma curva medida é mais pontilhada, em nenhum gráfico, nos modos Sala e Vias. A medição ativa é a mais grossa. Tracejado ficou só para o que não foi medido: alvo, curva prevista, limites e delay calculado.
 - **12 cores bem diferentes entre si**, nos temas escuro e claro. Cada medição nova recebe uma cor que ainda não está em uso. Medições antigas com as cores automáticas trocam para as novas ao abrir; cor que você escolheu não muda.
 - **Leitura grande também no tamanho normal (modo Sala).** A barra acima dos gráficos mostra frequência, nível, desvio do alvo, fase e coerência no cursor. O nível aparece na cor da medição ativa. Antes, só a ampliação tinha essa barra.
