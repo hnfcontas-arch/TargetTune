@@ -305,7 +305,7 @@ The A and C curves follow the formulas of IEC 61672-1, and the microphone calibr
 - **List over the charts**: the **Measurements** button above the charts (or the **M** key) opens a floating list to check and uncheck curves at normal size. Drag it by the title; double-click the title to put it back. It shows the color, the value at the cursor and the score of each measurement.
 - **Unchecking the active measurement also hides it.** Clicking a name makes it active and checks it again.
 - **Name after each measurement**: when a sweep or capture ends, the app asks for the name and suggests one. Enter saves; Esc keeps the suggestion. A name ending in a number continues the series. You can turn this off in the dialog or in step 2.
-- **Overlaying curves**: check the curves in the list, or use **Overlay all** and **Active only**. The chart shows the names and the value of each one at the cursor frequency. The active measurement is a solid line; each of the others has its own dash pattern.
+- **Overlaying curves**: check the curves in the list, or use **Overlay all** and **Active only**. The chart shows the names and the value of each one at the cursor frequency. Every measurement is a solid line with its own color; the active one is thicker. Dashes are only for what was not measured: target, predicted curve and limits.
 - **Match levels on screen** puts all of them at the height of the active curve, to compare only the tonal balance. The data do not change.
 - Click the color square to change the color of a curve, and the name of a measurement to make it active.
 - **Import .txt** accepts several files at once. Smaart files include phase and coherence.
@@ -387,9 +387,9 @@ These limits are heuristic. The correction uses the difference smoothed to 1/3 o
 - **RTA**: bars per fraction of an octave and peak hold.
 - **Spectrogram**: frequency × time. A vertical line that persists is a resonance or feedback starting.
 - **Compare**: each curve minus the reference measurement, with an option to match the level.
-- **Magnitude**: tolerance band around the target (step 4) and the percentage of the range that is within it, before and after the EQ. Coherence appears at the top of the chart as a dotted line. The predicted curve has long dashes. The colored bands have names: **Cancellation: do not boost**, **Low confidence** and **Auto-EQ range**; only the ones on screen are shown.
+- **Magnitude**: tolerance band around the target (step 4) and the percentage of the range that is within it, before and after the EQ. Coherence appears at the top of the chart as a thin line. The predicted curve has long dashes. The colored bands have names: **Cancellation: do not boost**, **Low confidence** and **Auto-EQ range**; only the ones on screen are shown.
 - **Smoothing (display)** sets the smoothing used on screen.
-- **Cursor**: shows frequency, musical note and wavelength. **Ctrl + click** locks a point and shows the difference from it. Esc releases it. With the focus on a chart (Room mode), the arrow keys move the cursor (Shift: 1 octave), Home and End go to the ends and Enter locks a point.
+- **Cursor**: the bar above the charts shows frequency, musical note, wavelength, level (in the color of the active measurement), deviation from target, phase and coherence. **Ctrl + click** locks a point and shows the difference from it. Esc releases it. With the focus on a chart (Room mode), the arrow keys move the cursor (Shift: 1 octave), Home and End go to the ends and Enter locks a point.
 - **Scale buttons**, in the corner of the top chart: zoom in, zoom out, see higher levels, see lower levels and automatic.
 - **See all filters**, in the filter table, hides the bottom chart and shows the whole table, with the response curve still in view. Esc goes back to normal.
 
@@ -398,7 +398,7 @@ Works in Room and Ways modes. It does not change measurements or calculations.
 - **Enlarge** (chart bar or the **F** key): magnitude and bottom chart together, without the settings panel, the indicators and the table.
 - **Arrows in the corner of each chart**: only that chart, in the whole window.
 - **Esc**, **F** or the same button go back to normal size. Real time, the cursor and the shortcuts keep working.
-- **Large reading at the top (Room mode).** Frequency, level, deviation from target, phase and coherence at the cursor, in a fixed place. The deviation turns amber when it exceeds the target tolerance. When the mouse is not over the chart, it shows the locked cursor.
+- **Large reading at the top (Room mode).** The same bar as at normal size: frequency, level, deviation from target, phase and coherence at the cursor, in a fixed place. The deviation turns amber when it exceeds the target tolerance. When the mouse is not over the chart, it shows the locked cursor.
 - **Measurements on the left (Room mode).** Color, name and value of each curve at the cursor. Click the name to make the measurement active; the checkbox shows or hides it and, as in the panel, includes it in the average. The list can be collapsed.
 - **Up to three charts.** An extra chart (it starts with the impulse) above the magnitude and the bottom chart. The menu in the corner changes what it shows and the × closes it. In Ways mode, the extra chart shows the other view: phase or impulse.
 - **Action bar at the bottom.** Capture, reset average, lock cursor, smoothing, scale and which charts appear. **dB +** and **dB −** only move the curves up or down on screen.

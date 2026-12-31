@@ -92,7 +92,7 @@
   .tabs button { background:transparent; border:1px solid transparent; color:var(--mut); }
   .tabs button:not(:disabled):hover { color:var(--tx); background:var(--panel2); }
   .tabs button.on { color:var(--tx); border-color:var(--line); background:var(--panel2); }
-  main { display:grid; grid-template-rows: auto 1.15fr 1fr; min-height:0; gap:1px; background:var(--line); }
+  main { display:grid; grid-template-rows: auto auto minmax(0,1.15fr) minmax(0,1fr); min-height:0; gap:1px; background:var(--line); }
   .chart { position:relative; min-height:0; }
   canvas { width:100%; height:100%; display:block; }
   .legend { position:absolute; top:8px; right:14px; display:flex; gap:6px; flex-wrap:wrap; font-size:var(--font-sm); }
@@ -101,7 +101,6 @@
   .legend i { width:16px; height:3px; display:inline-block; border-radius:2px; background:var(--c); }
   .legend i.dash { background:repeating-linear-gradient(90deg, var(--c) 0 5px, transparent 5px 8px); }
   .legend i.dashl { width:22px; background:repeating-linear-gradient(90deg, var(--c) 0 9px, transparent 9px 13px); }
-  .legend i.dot { background:repeating-linear-gradient(90deg, var(--c) 0 2px, transparent 2px 4px); }
   .legend label:has(input:not(:checked)) { color:var(--mut); text-decoration:line-through; }
   .legend label:has(input:not(:checked)) i { opacity:.35; }
   .empty { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; text-align:center; padding:24px; pointer-events:none; }
@@ -291,7 +290,7 @@
   .vupop .row > button { flex:1; }
   /* leitura por cursor (linha nos dois gráficos) e controles do gráfico de baixo */
   .readout { white-space:pre-line; line-height:1.45; } .readout:not(:empty) { background:var(--color-legend-bg); padding:2px 6px; border-radius:var(--radius-sm); z-index:1; }
-  .xcur, .xlock { position:absolute; top:10px; bottom:22px; width:0; border-left:1px dashed var(--mut); pointer-events:none; } .xlock { border-left:1px solid var(--warn); }
+  .xcur, .xlock { position:absolute; top:10px; bottom:22px; width:0; border-left:1px solid var(--tx); opacity:.75; pointer-events:none; } .xlock { border-left:1px solid var(--warn); opacity:1; }
   .xcur[hidden], .xlock[hidden] { display:none; }
   .lowctl { position:absolute; top:6px; right:14px; display:flex; gap:6px; align-items:center; font-size:var(--font-sm); background:var(--color-legend-bg); border-radius:var(--radius-sm); padding:2px 4px; z-index:1; }
   .lowctl[hidden], .lowctl > [hidden] { display:none !important; } .lowctl button { padding:2px 8px; min-height:28px; } .lowctl select { padding:2px 24px 2px 8px; min-height:28px; }
@@ -305,16 +304,17 @@
   aside, footer { position:relative; } /* prende os textos .sr (absolutos): sem isso a página ganhava rolagem vazia */
   /* gráficos ampliados: data-big no body. both = até três gráficos (data-hide tira algum); top/bottom = um só. Leitura em cima, medições à esquerda, ações embaixo */
   .bigbtn { flex:none; display:flex; align-items:center; gap:5px; min-height:28px; padding:2px 8px; font-size:var(--font-sm); } .bigbtn svg.ic, .zoomctl svg.ic { margin:0; }
-  .bigkpi, .bigside, .bigbar, .ctitle, #thirdWrap { display:none; }
+  .bigside, .bigbar, .ctitle, #thirdWrap { display:none; }
   body[data-big] { grid-template-columns:auto minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto var(--size-status); }
   body[data-big] > :is(header, aside, footer), body[data-big] main > .viewbar, body[data-big] :is(#readout, #ovList, #zoomCtl [data-z]) { display:none; }
   body[data-big] > .statusbar { grid-area:4/1/5/3; } body[data-big] main { grid-area:2/2; display:flex; flex-direction:column; } body[data-big] main canvas { position:absolute; inset:0; }
   body[data-big] main > .chart { flex:1 1 0; } body[data-big] main > #topWrap { flex-grow:1.25; } body[data-big=both] main > #thirdWrap { display:block; flex-grow:.6; }
   body[data-big=both][data-hide~=third] main > #thirdWrap, body[data-big=both][data-hide~=top] main > #topWrap, body[data-big=both][data-hide~=low] main > #lowWrap, body[data-big=bottom] main > #topWrap, body[data-big=top] main > #lowWrap { display:none; }
   /* leitura grande: lugar fixo, fora do gráfico */
-  body[data-big] .bigkpi { grid-area:1/1/2/3; display:flex; align-items:center; gap:4px 24px; min-height:52px; padding:4px 14px; background:var(--panel); border-bottom:1px solid var(--line); }
-  .bigkpi div { flex:none; min-width:104px; } .bigkpi b { display:block; font-size:var(--font-kpi); line-height:1.15; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; } .bigkpi span { font-size:var(--font-sm); color:var(--mut); white-space:nowrap; }
-  .bigkpi .kx { flex:1; min-width:0; white-space:pre-line; font-size:var(--font-sm); line-height:1.4; color:var(--mut); max-height:3em; overflow:hidden; font-variant-numeric:tabular-nums; } .bigkpi .far { color:var(--warn); }
+  body.xo main { grid-template-rows:auto minmax(0,1.15fr) minmax(0,1fr); } body.footopen .bigkpi, body:not(.footopen) #readout { display:none; } /* com a barra à vista, a leitura pequena repetiria os números */
+  .bigkpi { flex:none; display:flex; align-items:center; gap:4px 24px; min-height:52px; padding:4px 14px; background:var(--panel); border-bottom:1px solid var(--line); }
+  .bigkpi div { flex:none; min-width:104px; } .bigkpi b { display:block; font-size:var(--font-kpi); line-height:1.15; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; } .bigkpi span { display:block; max-width:170px; overflow:hidden; text-overflow:ellipsis; font-size:var(--font-sm); color:var(--mut); white-space:nowrap; } .bigkpi #kF { font-size:26px; }
+  .bigkpi .kx { flex:1; min-width:0; white-space:pre-line; font-size:var(--font-sm); line-height:1.4; color:var(--mut); max-height:4.2em; overflow:hidden; font-variant-numeric:tabular-nums; } .bigkpi .far { color:var(--warn); }
   /* medições à esquerda */
   body[data-big]:not([data-noside]) .bigside { grid-area:2/1; display:flex; flex-direction:column; width:clamp(190px, 17vw, 250px); min-height:0; background:var(--panel); border-right:1px solid var(--line); }
   .bigside .sh { display:flex; align-items:center; justify-content:space-between; padding:4px 4px 4px 12px; font-weight:600; border-bottom:1px solid var(--line); } .bigside .sh button, .ctitle button { min-width:28px; min-height:26px; padding:0 6px; border-color:transparent; background:transparent; color:var(--mut); }
@@ -331,15 +331,15 @@
   /* barra de ações */
   body[data-big] .bigbar { grid-area:3/1/4/3; display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:6px 14px; background:var(--panel); border-top:1px solid var(--line); }
   .bigbar button { white-space:nowrap; } .bigbar button[aria-pressed=true] { background:var(--color-seg-on); border-color:var(--color-border-strong); box-shadow:inset 0 -2px 0 var(--acc); } .bigbar .g { display:flex; gap:2px; align-items:center; } .bigbar label { display:flex; gap:6px; align-items:center; color:var(--mut); font-size:var(--font-sm); } .bigbar .bv { width:1px; height:20px; margin:0 4px; background:var(--line); } .bigbar .bigbtn { margin-left:auto; min-height:var(--size-control); }
-  @media (max-width:1250px) { .bigkpi { gap:4px 14px; } .bigkpi div { min-width:88px; } .bigkpi b { font-size:18px; } }
+  @media (max-width:1250px) { .bigkpi { gap:4px 14px; } .bigkpi div { min-width:88px; } .bigkpi b { font-size:18px; } .bigkpi #kF { font-size:22px; } }
   @media (max-width:1320px) { .viewbar .bigbtn .lbl { display:none; } } @media (max-width:1040px) { .views button { padding:0 4px; } .viewbar { gap:6px; padding:0 8px; } }
   /* Janela estreita ou zoom alto (WCAG 1.4.4): gráficos, ajustes e resultados um embaixo do outro, com rolagem da página.
      A mesma condição está em app.js (empilhado). */
   @media (max-width:900px), (max-height:500px) {
     body { display:block; height:auto; min-width:0; }
     header { display:flex; flex-wrap:wrap; height:auto; padding:8px 12px; } header .hright { flex:1 1 auto; } .statusbar { position:sticky; bottom:0; z-index:2; min-height:var(--size-status); }
-    main { height:640px; } .footopen main { height:360px; }
-    body[data-big] { display:flex; flex-direction:column; min-height:100vh; } body[data-big] main { flex:1 0 480px; height:auto; } body[data-big]:not([data-noside]) .bigside { width:auto; max-height:150px; border-right:0; border-bottom:1px solid var(--line); } body[data-big] .bigkpi { flex-wrap:wrap; order:-1; } .bigkpi .kx { flex-basis:100%; }
+    main { height:720px; } .footopen main { height:360px; }
+    body[data-big] { display:flex; flex-direction:column; min-height:100vh; } body[data-big] main { flex:1 0 480px; height:auto; } body[data-big]:not([data-noside]) .bigside { width:auto; max-height:150px; border-right:0; border-bottom:1px solid var(--line); } .bigkpi { flex-wrap:wrap; } .bigkpi .kx { flex-basis:100%; }
     body[data-flut] .bigside { top:auto; bottom:calc(var(--size-status) + 12px); right:12px; width:min(300px, calc(100vw - 24px)); max-height:45vh; }
     .viewbar { height:auto; flex-wrap:wrap; padding:0 8px; } .views { flex-wrap:wrap; height:auto; } .views button { height:36px; }
     aside { border-left:0; border-top:1px solid var(--line); overflow:visible; }
@@ -413,6 +413,9 @@
   <div class="views" id="xoLow" role="group" aria-labelledby="xoLowLbl" data-v="phase"><button type="button" data-v="phase" class="on">Phase</button><button type="button" data-v="ir">Impulse</button></div>
   <button type="button" class="bigbtn" data-big="both"></button>
   </div>
+<div class="bigkpi room-only" role="group" aria-label="Cursor reading">
+  <div><b id="kF">—</b><span id="kFl">frequency</span></div><div><b id="kM">—</b><span id="kMl">measurement</span></div><div><b id="kD">—</b><span>deviation from target</span></div><div><b id="kP">—</b><span>phase</span></div><div><b id="kC">—</b><span>coherence</span></div><div class="kx" id="kX"></div>
+</div>
   <div class="chart" id="thirdWrap"><canvas id="third" role="img" aria-label="Third chart"></canvas>
     <i class="xcur room-only" hidden></i><i class="xlock room-only" hidden></i>
     <div class="ctitle"><select id="thirdSel" aria-label="What to show in the extra chart"></select><button type="button" data-hide-chart="third" aria-label="Close the extra chart" title="Close this chart. To reopen it, use the bottom bar">×</button></div>
@@ -457,9 +460,6 @@
     <div class="zoomctl"><button type="button" data-big="bottom"></button></div></div>
 </main>
 
-<div class="bigkpi room-only" role="group" aria-label="Cursor reading">
-  <div><b id="kF">—</b><span id="kFl">frequency</span></div><div><b id="kM">—</b><span id="kMl">measurement</span></div><div><b id="kD">—</b><span>deviation from target</span></div><div><b id="kP">—</b><span>phase</span></div><div><b id="kC">—</b><span>coherence</span></div><div class="kx" id="kX"></div>
-</div>
 <section class="bigside room-only" id="bigSide" aria-label="Measurements in the charts"><div class="sh"><span>Measurements</span><button type="button" id="flutX" aria-label="Close the measurement list" title="Close the list (M)">×</button><button type="button" data-side aria-label="Collapse the measurement list" title="Collapse the list">«</button></div><div class="sall"><button type="button" id="sideAll" title="Checks all measurements">All</button><button type="button" id="sideOne" title="Leaves only the active measurement">Active only</button></div><div id="bigList"></div></section>
 <div class="bigbar" id="bigBar" role="toolbar" aria-label="Enlarged chart actions">
   <button type="button" id="bbCap" class="room-only"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg>Capture</button><button type="button" id="bbReset" class="room-only">Reset average</button><button type="button" id="bbLock" class="room-only" aria-pressed="false">Lock cursor</button>
