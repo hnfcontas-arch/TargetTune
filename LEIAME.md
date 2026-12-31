@@ -43,6 +43,8 @@ Dois gráficos, um embaixo do outro, no mesmo eixo de frequência:
 - Abas do gráfico de baixo: Fase, Impulso, RTA, Espectrograma, Coerência, Comparar, Filtros e Qualidade. O botão **Como ler**, no topo da janela, explica a aba aberta e lista os atalhos.
 
 ## Novidades da versão 1.45.0
+- **Arrastar a medição para comparar (modo Sala).** Clique numa curva do gráfico de magnitude para selecioná-la e arraste para cima ou para baixo. Uma etiqueta ao lado do ponteiro e a barra de leitura mostram quantos dB ela subiu ou desceu. **Zerar**, na barra, volta à altura medida. Pelo teclado, com o foco no gráfico: **Alt + ↑ ↓**, 0,5 dB por toque. Só o desenho muda: Auto-EQ, médias, desvio do alvo e exportação usam o valor medido.
+- **Contorno na medição selecionada.** Com mais de uma curva na tela, a selecionada tem borda e halo, na magnitude e na fase.
 - **Medições em linha contínua.** Nenhuma curva medida é mais pontilhada, em nenhum gráfico, nos modos Sala e Vias. A medição ativa é a mais grossa. Tracejado ficou só para o que não foi medido: alvo, curva prevista, limites e delay calculado.
 - **12 cores bem diferentes entre si**, nos temas escuro e claro. Cada medição nova recebe uma cor que ainda não está em uso. Medições antigas com as cores automáticas trocam para as novas ao abrir; cor que você escolheu não muda.
 - **Leitura grande também no tamanho normal (modo Sala).** A barra acima dos gráficos mostra frequência, nível, desvio do alvo, fase e coerência no cursor. O nível aparece na cor da medição ativa. Antes, só a ampliação tinha essa barra.
@@ -255,7 +257,7 @@ As curvas A e C seguem as fórmulas da IEC 61672-1, e o arquivo de calibração 
 Com música, nem toda frequência toca o tempo todo. Nas pausas, o app passava a medir só o ruído da sala e a curva dançava. Agora cada frequência só entra na média quando a referência tem som nela; nas outras fica a última leitura boa. Onde nunca houve som, a coerência fica em 0. Vem ligado, e com ruído rosa não muda o resultado. O RTA continua mostrando tudo.
 
 ### Observações e ajuste em dB por curva
-Clique em ⓘ ao lado da medição para anotar posição e condições, e para subir ou descer a curva. **O ajuste muda só o desenho**: Auto-EQ, médias, desvio do alvo e exportação usam o valor medido. O painel mostra também a data, a placa, o pico de entrada e, nas capturas com SPL calibrado, o nível em dB(A). Tudo vai junto no projeto, e as observações saem também no .txt da resposta.
+Clique em ⓘ ao lado da medição para anotar posição e condições, e para subir ou descer a curva (também dá para arrastá-la no gráfico). **O ajuste muda só o desenho**: Auto-EQ, médias, desvio do alvo e exportação usam o valor medido. O painel mostra também a data, a placa, o pico de entrada e, nas capturas com SPL calibrado, o nível em dB(A). Tudo vai junto no projeto, e as observações saem também no .txt da resposta.
 
 ## Novidades da versão 1.25.0
 
