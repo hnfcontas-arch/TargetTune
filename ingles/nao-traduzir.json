@@ -800,5 +800,9 @@
 "#461ded":null,
 "#006b99":null,
 "#a63083":null,
-"#8e30a6":null
+"#8e30a6":null,
+"/^Arrow(Up|Down)$/":null,
+"ns-resize":null,
+"pointer":null,
+"Alt + ↑ ↓":null
 }

@@ -314,6 +314,8 @@
   body.xo main { grid-template-rows:auto minmax(0,1.15fr) minmax(0,1fr); } body.footopen .bigkpi, body:not(.footopen) #readout { display:none; } /* com a barra à vista, a leitura pequena repetiria os números */
   .bigkpi { flex:none; display:flex; align-items:center; gap:4px 24px; min-height:52px; padding:4px 14px; background:var(--panel); border-bottom:1px solid var(--line); }
   .bigkpi div { flex:none; min-width:104px; } .bigkpi b { display:block; font-size:var(--font-kpi); line-height:1.15; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; } .bigkpi span { display:block; max-width:170px; overflow:hidden; text-overflow:ellipsis; font-size:var(--font-sm); color:var(--mut); white-space:nowrap; } .bigkpi #kF { font-size:26px; }
+  .bigkpi .ko { display:grid; grid-template-columns:auto auto; column-gap:8px; align-items:center; justify-content:start; min-width:150px; } .ko b, .ko span { grid-column:1; } .ko button { grid-area:1/2/3/3; min-height:28px; padding:2px 8px; font-size:var(--font-sm); }
+  .dragtag { position:absolute; z-index:2; padding:3px 8px; font-size:var(--font-kpi); font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; color:var(--tx); background:var(--panel); border:2px solid; border-radius:var(--radius-md); pointer-events:none; } .dragtag[hidden] { display:none; }
   .bigkpi .kx { flex:1; min-width:0; white-space:pre-line; font-size:var(--font-sm); line-height:1.4; color:var(--mut); max-height:4.2em; overflow:hidden; font-variant-numeric:tabular-nums; } .bigkpi .far { color:var(--warn); }
   /* medições à esquerda */
   body[data-big]:not([data-noside]) .bigside { grid-area:2/1; display:flex; flex-direction:column; width:clamp(190px, 17vw, 250px); min-height:0; background:var(--panel); border-right:1px solid var(--line); }
@@ -414,7 +416,7 @@
   <button type="button" class="bigbtn" data-big="both"></button>
   </div>
 <div class="bigkpi room-only" role="group" aria-label="Leitura no cursor">
-  <div><b id="kF">—</b><span id="kFl">frequência</span></div><div><b id="kM">—</b><span id="kMl">medição</span></div><div><b id="kD">—</b><span>desvio do alvo</span></div><div><b id="kP">—</b><span>fase</span></div><div><b id="kC">—</b><span>coerência</span></div><div class="kx" id="kX"></div>
+  <div><b id="kF">—</b><span id="kFl">frequência</span></div><div><b id="kM">—</b><span id="kMl">medição</span></div><div><b id="kD">—</b><span>desvio do alvo</span></div><div><b id="kP">—</b><span>fase</span></div><div><b id="kC">—</b><span>coerência</span></div><div class="ko" title="Quanto a medição ativa está deslocada na tela. Arraste a curva para mudar. O valor medido não muda"><b id="kO">—</b><span>ajuste na tela</span><button type="button" id="kOz" hidden title="Volta a medição ativa à altura medida">Zerar</button></div><div class="kx" id="kX"></div>
 </div>
   <div class="chart" id="thirdWrap"><canvas id="third" role="img" aria-label="Terceiro gráfico"></canvas>
     <i class="xcur room-only" hidden></i><i class="xlock room-only" hidden></i>
@@ -424,6 +426,7 @@
     <canvas id="top" role="img" aria-label="Gráfico de magnitude"></canvas>
     <i class="xcur room-only" hidden></i><i class="xlock room-only" hidden></i>
     <div class="readout room-only" id="readout"></div>
+    <div class="dragtag" id="dragTag" hidden></div>
     <div class="legend room-only" id="legend"></div>
     <div class="ctitle"><span>Magnitude</span><button type="button" data-hide-chart="top" aria-label="Fechar o gráfico de magnitude" title="Fechar este gráfico. Para reabrir, use a barra de baixo">×</button></div>
     <div class="ovlist room-only" id="ovList" hidden></div>

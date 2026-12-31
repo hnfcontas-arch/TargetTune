@@ -1745,5 +1745,13 @@
  "Fechar": "Close",
  "Copiado": "Copied",
  "Selecionado: copie com ⌘C ou Ctrl+C": "Selected: copy with ⌘C or Ctrl+C",
- "cursor fixo": "locked cursor"
+ "cursor fixo": "locked cursor",
+ "\"{0}\": {1} na tela": "\"{0}\": {1} on screen",
+ "\"{0}\": na altura medida": "\"{0}\": at the measured height",
+ "Arrastar a curva": "Drag the curve",
+ "sobe ou desce a medição, só na tela": "moves the measurement up or down, on screen only",
+ "com o foco no gráfico, sobe ou desce a medição ativa 0,5 dB": "with the focus on the chart, moves the active measurement up or down 0.5 dB",
+ "Quanto a medição ativa está deslocada na tela. Arraste a curva para mudar. O valor medido não muda": "How far the active measurement is shifted on screen. Drag the curve to change it. The measured value does not change",
+ "ajuste na tela": "on-screen offset",
+ "Volta a medição ativa à altura medida": "Puts the active measurement back at the measured height"
 }

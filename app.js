@@ -11,6 +11,8 @@
   const C = { target: '#e6e9ef', eq: '#f5c451', pred: '#4cc38a', coh: '#b9e03a', grid: '#262b35', gridMajor: '#343b48', gridMinor: '#1f242c', axis: '#9aa3b2', bg: '#16181d' };
   // Toda medição é uma linha contínua. A ativa é mais grossa e fica por cima; tracejado é só do que não foi medido (alvo, prevista, limites).
   const LINHA = { ativa: 3, outra: 1.8 };
+  // Contorno da medição selecionada: halo da cor dela e uma borda clara (escura no tema claro). traca(cor, largura) desenha a curva uma vez
+  const destaque = (traca, cor) => { traca(cor + '40', 10); traca('#e6e9ef', 4.8); traca(cor, 2.8); };
   const FONT = '"Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
   // Tema claro/escuro. Os gráficos são desenhados com as cores do tema escuro; no claro, ink() traduz cada cor:
   // cinzas têm a luminosidade invertida (fundo escuro → branco, texto claro → escuro) e cores de dados escurecem até L 42%,
@@ -403,7 +405,7 @@
       const off = ovOff(mm, m), v = D.smooth(measDb(mm), sv, G).map(x => x + off); series.o.push({ id: mm.id, name: mm.name, color: mm.color, v, off }); curve(ctx, X, Y, blank(v, mm.coh), mm.color, LINHA.outra);
     }
     const mSm = m ? D.smooth(measDb(m), sv, G).map(v => v + manOff(m)) : null;
-    if (naTela(m) && st.show.meas) { series.m = mSm; curve(ctx, X, Y, blank(mSm, m.coh), m.color, LINHA.ativa); }
+    if (naTela(m) && st.show.meas) { series.m = mSm; const v = blank(mSm, m.coh), traca = (c, l) => curve(ctx, X, Y, v, c, l); if (series.o.length || arr) destaque(traca, m.color); else traca(m.color, LINHA.ativa); } // sozinha, não há de quem separar
     const al = cohCheck(); // faixa âmbar no pé do gráfico onde a coerência está abaixo do limite
     if (al) { ctx.fillStyle = '#f5a524'; for (let i = 0; i < G.length - 1; i++) if (al.bad[i]) ctx.fillRect(X(G[i]), h - PAD.b - 4, X(G[i + 1]) - X(G[i]) + 0.5, 4); }
     if (st.show.target) { series.t = target; curve(ctx, X, Y, target, C.target, 1.5, [6, 4]); }
@@ -425,11 +427,11 @@
     const sw = $('legend').querySelector('[data-k="meas"] + i'); if (sw) sw.style.setProperty('--c', ink(m ? m.color : COLORS[0]));
     lastTop = { X, Y, series, w, h, target, m: mSm }; renderNames(m); renderSide(); placeLock(); bigRead(st.curF ?? null);
   }
-  // "Igualar níveis": desloca as outras curvas para a altura da ativa (média de 200 Hz a 8 kHz; sub: 30 a 120 Hz). Só na tela.
-  const manOff = m => m && Number.isFinite(m.off) ? m.off : 0; // ajuste em dB digitado nos detalhes da medição: só desloca o desenho
+  // "Igualar níveis": desloca as outras curvas para a altura medida da ativa, e soma o ajuste de cada uma (média de 200 Hz a 8 kHz; sub: 30 a 120 Hz). Só na tela.
+  const manOff = m => m && Number.isFinite(m.off) ? m.off : 0; // ajuste em dB (arrastando a curva ou nos detalhes da medição): só desloca o desenho
   function ovOff(mm, m) {
     if (!val('ovLevel') || !m || mm === m) return manOff(mm);
-    const [a, b] = val('tType') === 'sub' ? [gi(30), gi(120)] : [gi(200), gi(8000)], x = measDb(m), y = measDb(mm); let s = 0; for (let i = a; i <= b; i++) s += x[i] - y[i]; return s / (b - a + 1) + manOff(m);
+    const [a, b] = val('tType') === 'sub' ? [gi(30), gi(120)] : [gi(200), gi(8000)], x = measDb(m), y = measDb(mm); let s = 0; for (let i = a; i <= b; i++) s += x[i] - y[i]; return s / (b - a + 1) + manOff(mm);
   }
   // Nomes das curvas sobrepostas, com o valor de cada uma na frequência do cursor
   function renderNames(m) {
@@ -509,7 +511,7 @@
     for (const mm of st.meas) { if (!shown(mm) || mm === m) continue; const p = phaseOf(mm); if (!p) continue; plot(sm(p), D.cxDb(p.re, p.im), mm.color, 1.5, null, null, mm.coh); drawn++; }
     const p = phaseOf(naTela(m));
     if (p) {
-      const s = sm(p); plot(s, D.cxDb(p.re, p.im), m.color, 2.6, null, null, m.coh); drawn++;
+      const s = sm(p), mag = D.cxDb(p.re, p.im), traca = (c, l) => plot(s, mag, c, l, null, null, m.coh); if (drawn) destaque(traca, m.color); else traca(m.color, LINHA.ativa); drawn++;
       lowRead = i => `fase ${menos(Math.round(Math.atan2(s.im[i], s.re[i]) * 180 / Math.PI))}°`;
       if (eqOn && st.show.pred) { // fase prevista com o EQ: soma a fase dos filtros (biquads) à fase medida
         const F = D.sectionsCx(st.filters.filter(f => f.enabled !== false).map(f => D.bq(f, +val('eqFs'))), +val('eqFs'), G);
@@ -740,6 +742,7 @@
     $(id).addEventListener('click', e => { if (!(e.ctrlKey || e.metaKey) || st.mode === 'xover' || !freqOn(id)) return; fixar(cursF(e)); });
     // Teclado: setas andam 1/12 de oitava (Shift: 1 oitava), Home/End vão às pontas, Enter fixa o cursor
     $(id).addEventListener('keydown', e => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && id === 'top' && cursorOn(id) && /^Arrow(Up|Down)$/.test(e.key)) { const m = naTela(activeMeas()); if (m) { e.preventDefault(); mudaOff(m, manOff(m) + (e.key === 'ArrowUp' ? 0.5 : -0.5)); fimOff(m); } return; }
       if (e.ctrlKey || e.metaKey || e.altKey || !cursorOn(id)) return;
       const n = Math.round(D.PPO / 12), k = { ArrowRight: n, ArrowUp: n, ArrowLeft: -n, ArrowDown: -n, PageUp: D.PPO, PageDown: -D.PPO }[e.key]; let f = st.curF || st.keyF || 1000;
       if (k) f = G[gi(f) + (e.shiftKey && Math.abs(k) === n ? Math.sign(k) * D.PPO : k)] || (k > 0 ? 20000 : 20); else if (e.key === 'Home') f = 20; else if (e.key === 'End') f = 20000; else if (e.key !== 'Enter') return;
@@ -748,6 +751,46 @@
     $(id).addEventListener('focus', () => { if (cursorOn(id) && $(id).matches(':focus-visible')) { const f = st.keyF || 1000; readCursor(f); sayCursor($(id), f); } });
     $(id).addEventListener('blur', () => readCursor(null));
   }
+  // ---------------- Selecionar e arrastar uma curva (modo Sala) ----------------
+  // Clicar na curva a torna ativa; arrastar sobe ou desce só o desenho dela (m.off), para comparar com as outras
+  let arr = null; // arraste em andamento: { m, y0, off0, moveu }
+  const TOL = 9; // distância, em pixels, para "pegar" uma curva
+  function curvaEm(e) {
+    if (st.mode === 'xover' || !lastTop || !st.show.meas) return null;
+    const r = $('top').getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, { X, Y, series: s, w, h } = lastTop;
+    if (x < PAD.l || x > w - PAD.r || y < PAD.t || y > h - PAD.b) return null;
+    const f = q => 20 * Math.pow(1000, (q - PAD.l) / (w - PAD.l - PAD.r)), a = Math.max(1, gi(f(x - TOL))), b = gi(f(x + TOL)); let melhor = null, d = TOL;
+    for (const c of [...(s.m ? [{ id: st.active, v: s.m }] : []), ...s.o]) {
+      let q = Infinity; for (let i = a; i <= b; i++) { // distância até cada trecho da linha, e não só até os pontos: vales são quase verticais
+        const x0 = X(G[i - 1]), y0 = Y(c.v[i - 1]), dx = X(G[i]) - x0, dy = Y(c.v[i]) - y0, t = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy))), k = Math.hypot(x0 + t * dx - x, y0 + t * dy - y); if (k < q) q = k; }
+      if (c.id === st.active) q = Math.max(0, q - 3); // onde as curvas se encostam, vale a que já está selecionada
+      if (q < d) { d = q; melhor = c.id; }
+    }
+    return st.meas.find(m => m.id === melhor) || null;
+  }
+  function mudaOff(m, v) { m.off = Math.round(Math.max(-60, Math.min(60, v)) * 10) / 10 || undefined; drawTop(); }
+  function fimOff(m) { renderList(); drawBottom(); save(); setStatus(manOff(m) ? `"${m.name}": ${dB(manOff(m))} na tela` : `"${m.name}": na altura medida`); }
+  function etiqueta(e) { // quanto subiu ou desceu, ao lado do ponteiro
+    const t = $('dragTag'), r = $('top').getBoundingClientRect(); t.hidden = !e; if (!e) return;
+    putText(t, dB(manOff(arr.m))); t.style.borderColor = ink(arr.m.color); const x = e.clientX - r.left, y = e.clientY - r.top;
+    t.style.left = (x + 16 + t.offsetWidth > r.width ? x - 16 - t.offsetWidth : x + 16) + 'px'; t.style.top = Math.max(4, Math.min(r.height - t.offsetHeight - 4, y - 14)) + 'px';
+  }
+  { const T = $('top');
+    T.addEventListener('pointerdown', e => {
+      if (e.button || e.ctrlKey || e.metaKey || arr) return; const m = curvaEm(e); if (!m) return;
+      if (m.id !== st.active) { st.active = m.id; renderList(); buildLegend(); redraw(); save(); } // a escala vertical fica: a curva não foge do ponteiro
+      arr = { m, y0: e.clientY, off0: manOff(m), moveu: false }; T.setPointerCapture(e.pointerId); T.style.cursor = 'ns-resize'; drawTop();
+    });
+    T.addEventListener('pointermove', e => {
+      if (!arr) { const m = e.pointerType === 'mouse' && !e.buttons && curvaEm(e); T.style.cursor = !m ? '' : m.id === st.active ? 'ns-resize' : 'pointer'; return; }
+      if (!arr.moveu && Math.abs(e.clientY - arr.y0) < 3) return; // um clique tremido só seleciona
+      arr.moveu = true; const [a, b] = st.y, h = lastTop.h - PAD.t - PAD.b; mudaOff(arr.m, arr.off0 - (e.clientY - arr.y0) * (b - a) / h); etiqueta(e);
+    });
+    const solta = desfaz => { if (!arr) return; const { m, off0, moveu } = arr; if (desfaz && moveu) mudaOff(m, off0); etiqueta(null); arr = null; T.style.cursor = ''; drawTop(); if (moveu) fimOff(m); };
+    T.addEventListener('pointerup', () => solta(false)); T.addEventListener('pointercancel', () => solta(true)); T.addEventListener('lostpointercapture', () => solta(false));
+    T.addEventListener('touchstart', e => { if (e.touches.length === 1 && curvaEm(e.touches[0])) e.preventDefault(); }, { passive: false }); // no toque: arrastar a curva em vez de rolar a página
+  }
+  $('kOz').onclick = () => { const m = activeMeas(); if (m) { mudaOff(m, 0); fimOff(m); $('top').focus(); } };
   // Escala vertical: a roda do mouse e os botões usam a mesma função, nos dois modos
   const yKey = () => st.mode === 'xover' ? 'yXo' : 'y', empilhado = matchMedia('(max-width:900px), (max-height:500px)'); // mesma condição do CSS
   function zoomY(k, pan = 0) {
@@ -759,7 +802,7 @@
     e.preventDefault(); if (zoom) zoomY((e.deltaY || e.deltaX) > 0 ? 1.15 : 0.87); else zoomY(1, -Math.sign(e.deltaY) * 0.05);
   }, { passive: false });
   const resetY = () => { st[yKey()] = null; drawTop(); };
-  $('top').addEventListener('dblclick', resetY);
+  $('top').addEventListener('dblclick', e => { if (!curvaEm(e)) resetY(); }); // em cima de uma curva, dois cliques são só seleção
   $('zoomCtl').onclick = $('bigBar').onclick = e => { const b = e.target.closest('button[data-z]'); if (b) ({ in: () => zoomY(0.8), out: () => zoomY(1.25), up: () => zoomY(1, 0.1), down: () => zoomY(1, -0.1), reset: resetY })[b.dataset.z](); };
 
   // ---------------- Lista de medições ----------------
@@ -1988,7 +2031,7 @@
   };
   const KEYS_XO = [['F', 'amplia os gráficos ou volta'], ['?', 'abre esta ajuda'], ['Esc', 'fecha painéis e avisos e sai da ampliação'], ['Ctrl/⌘ + Z', 'desfaz a exclusão enquanto o aviso está na tela']];
   const KEYS = [['G', 'liga ou desliga o tempo real'], ['Espaço', 'captura a curva do tempo real'], ['V', 'recomeça a média'], ['L', 'procura o atraso (Delay finder)'], ['D', 'liga ou desliga o seguir atraso'], [', .', 'atraso −1 / +1 amostra'], ['+ −', 'nível do ruído rosa ou da música, 1 dB por toque'], ['C', 'mostra ou esconde a coerência'],
-    ['Q', 'compara com a medição ativa'], ['P', 'retém os picos do RTA'], ['X', 'mostra ou esconde o alvo'], ['Z', 'passa para a próxima medição'], ['1 a 8', 'troca o gráfico de baixo'], ['M', 'abre ou fecha a lista de medições sobre os gráficos'], ['F', 'amplia os gráficos ou volta'], ['Ctrl + clique', 'fixa o cursor e mostra a diferença'], ['← →', 'com o foco no gráfico, move o cursor (Shift: 1 oitava); Enter fixa'], ['Ctrl/⌘ + Z', 'desfaz a exclusão enquanto o aviso está na tela'], ['Esc', 'fecha painéis e avisos, solta o cursor fixo e sai da ampliação'], ['?', 'abre esta ajuda']];
+    ['Q', 'compara com a medição ativa'], ['P', 'retém os picos do RTA'], ['X', 'mostra ou esconde o alvo'], ['Z', 'passa para a próxima medição'], ['1 a 8', 'troca o gráfico de baixo'], ['M', 'abre ou fecha a lista de medições sobre os gráficos'], ['F', 'amplia os gráficos ou volta'], ['Ctrl + clique', 'fixa o cursor e mostra a diferença'], ['Arrastar a curva', 'sobe ou desce a medição, só na tela'], ['Alt + ↑ ↓', 'com o foco no gráfico, sobe ou desce a medição ativa 0,5 dB'], ['← →', 'com o foco no gráfico, move o cursor (Shift: 1 oitava); Enter fixa'], ['Ctrl/⌘ + Z', 'desfaz a exclusão enquanto o aviso está na tela'], ['Esc', 'fecha painéis e avisos, solta o cursor fixo e sai da ampliação'], ['?', 'abre esta ajuda']];
   function renderHelp() {
     const xo = st.mode === 'xover', T = xo ? LER_XO : LER;
     $('helpBody').innerHTML = (xo ? ['top', 'phase', 'ir'] : ['top', st.lower]).map(k => `<h3>${T[k][0]}</h3><p>${T[k][1]}</p>`).join('') + (xo ? '' : '<div class="hint">Troque a aba do gráfico de baixo para ler sobre os outros.</div>');
@@ -2105,7 +2148,7 @@
     sideRead(f);
     if (st.mode === 'xover' || !lastTop) return;
     const g = f ?? st.lockF ?? null, i = g === null ? 0 : gi(g), s = lastTop.series, L = st.live, m = activeMeas(), n = (x, d = 1) => (+x.toFixed(d) === 0 ? (0).toFixed(d) : x.toFixed(d)).replace('-', '−').replace('.', ','), ok = x => g !== null && Number.isFinite(x);
-    const db = L ? L.tf && L.tf[i] : lastTop.m && lastTop.m[i], dv = db - lastTop.target[i], co = L ? L.coh : m && m.coh, tol = num('tTol');
+    const db = L ? L.tf && L.tf[i] : lastTop.m && lastTop.m[i], dv = db - (L ? 0 : manOff(m)) - lastTop.target[i], /* o desvio é o da medição: o ajuste na tela não entra */ co = L ? L.coh : m && m.coh, tol = num('tTol');
     if (lastTop.ph === undefined && g !== null) { // calculada uma vez por desenho
       const p = L ? L.ph : phaseOf(m), sv = smoothArg(val('smView')); lastTop.ph = null;
       if (p) { const mag = L ? L.tf : D.cxDb(p.re, p.im); let mx = -1e9; G.forEach((x, k) => { if (x >= 20 && x <= 20000) mx = Math.max(mx, mag[k]); }); lastTop.ph = { cx: L || !sv ? p : D.smoothCx(p.re, p.im, sv, G), mag, mx }; }
@@ -2115,6 +2158,7 @@
     putText($('kF'), hz); putText($('kFl'), g === null ? 'frequência' : `${nota(g)} · ${f === null ? 'cursor fixo' : ondaDe(g)}`); putText($('kMl'), L ? 'tempo real' : m ? m.name : 'medição'); $('kM').style.color = L || !m ? '' : ink(m.color); // o número tem a cor da curva
     putText($('kM'), ok(db) ? n(db) + ' dB' : '—'); putText($('kD'), ok(dv) ? (dv > 0.05 ? '+' : '') + n(dv) + ' dB' : '—'); $('kD').classList.toggle('far', ok(dv) && tol > 0 && Math.abs(dv) > tol);
     putText($('kP'), ok(ph) ? n(ph, 0) + '°' : '—'); putText($('kC'), ok(co && co[i]) ? n(co[i], 2) : '—');
+    const o = manOff(m); putText($('kO'), m ? dB(o) : '—'); $('kO').classList.toggle('far', !!o); $('kOz').hidden = !o;
     const mais = g === null ? ['Passe o mouse sobre um gráfico para ler os valores.'] : [lowReads.third, lowReads.bottom].map(r => r ? r(i) : '').filter(t => t && !/^(fase|coerência) /.test(t));
     if (g !== null) mais.unshift([['t', 'alvo'], ['p', 'prevista']].filter(([k]) => s[k] && ok(s[k][i])).map(([k, r]) => `${r} ${n(s[k][i])} dB`).join(' · '));
     if (g !== null && f !== null && st.lockF) mais.unshift(lockTxt(f)); putText($('kX'), mais.filter(Boolean).join('\n'));
