@@ -322,16 +322,16 @@ Measure now?`)) return;
 
 Continue?`)) return;
     if (w.kind === 'tweeter' && prot === 'none' && w.f1 < 1500 && !confirm('WARNING: a tweeter without a protection filter and a sweep starting below 1.5 kHz may damage the tweeter. Measure anyway?')) return;
-    busy = true;
+    busy = true; let nova = null;
     try {
       const rec = await A.recordSweeps({ f1: +w.f1 || 15, f2: KINDS[w.kind].f2, out: w.out, label: w.name });
       const m = A.processSweep({ ...rec, name: `Way ${w.name}${at ? ` · P${at + 1}` : ''}` });
       m.session = sessionId; m.xoWay = i; m.xoRange = wayRange(w, m); m.prot = { ...w.prot }; // filtro ativo durante ESTA medição
       A.addMeasurement(m); setId(w, m.id, at); res = null; save();
       const q = A.quality(m);
-      A.setStatus(`Way ${w.name} measured · quality index ${q.score}/100` + (q.score < 50 ? ' — repeat the measurement before calculating' : ''));
+      A.setStatus(`Way ${w.name} measured · quality index ${q.score}/100` + (q.score < 50 ? ' — repeat the measurement before calculating' : '')); nova = m;
     } catch (e) { A.toast('Error: ' + e.message, { err: true }); console.error(e); }
-    busy = false; render(); A.redraw();
+    busy = false; render(); A.redraw(); if (nova) A.nameNew(nova, { fixa: true });
   }
 
   // ---------------- Cálculo ----------------
@@ -436,7 +436,7 @@ Continue?`)) return;
     const rec = await A.recordSweeps({ f1: 15, f2: 22000, out: 'lr', label: 'complete system' });
     const m = A.processSweep({ ...rec, name: 'Complete system (verification)' }); m.session = sessionId; m.xoSum = true;
     A.addMeasurement(m); xo.verifyId = m.id; save(); render(); A.redraw();
-    A.setStatus('Complete system measured · result in step 3');
+    A.setStatus('Complete system measured · result in step 3'); A.nameNew(m, { fixa: true });
     } catch (e) { A.setStatus('Stopped'); A.toast('Error: ' + e.message, { err: true }); console.error(e); } finally { busy = false; }
   }
   function verifyReport() {

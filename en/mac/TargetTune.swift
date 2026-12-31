@@ -167,9 +167,16 @@ final class App: NSObject, NSApplicationDelegate {
     NSApp.activate(ignoringOtherApps: true); a.runModal()
   }
 
+  @objc func sobre() {
+    let centro = NSMutableParagraphStyle(); centro.alignment = .center
+    let t = NSMutableAttributedString(string: "Contact and partnerships:\nhelthonfarias@yahoo.com.br", attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor, .paragraphStyle: centro])
+    t.addAttribute(.link, value: "mailto:helthonfarias@yahoo.com.br", range: (t.string as NSString).range(of: "helthonfarias@yahoo.com.br"))
+    NSApp.activate(ignoringOtherApps: true); NSApp.orderFrontStandardAboutPanel(options: [.credits: t])
+  }
+
   func montarMenu() {
     let barra = NSMenu(), item = NSMenuItem(), m = NSMenu()
-    m.addItem(withTitle: "About TargetTune", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+    m.addItem(withTitle: "About TargetTune", action: #selector(sobre), keyEquivalent: "").target = self
     m.addItem(.separator())
     m.addItem(withTitle: "Open in browser", action: #selector(abrir), keyEquivalent: "o").target = self
     m.addItem(withTitle: "Create Desktop shortcut", action: #selector(criarAtalho), keyEquivalent: "").target = self

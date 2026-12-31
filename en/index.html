@@ -52,7 +52,12 @@
   body { margin:0; font:13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--bg); color:var(--tx); height:100vh; display:grid; grid-template-columns: minmax(420px,1fr) clamp(290px,28vw,360px); grid-template-rows: auto minmax(380px,1fr) auto var(--size-status); min-width:720px; }
   header { grid-column:1/3; display:grid; grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr); align-items:center; gap:14px; height:48px; padding:0 14px; background:var(--panel); border-bottom:1px solid var(--line); }
   header .brand { display:flex; align-items:center; gap:8px; min-width:0; overflow:hidden; }
-  header .logo { width:24px; height:24px; flex:none; }
+  header .logo { width:24px; height:24px; flex:none; display:block; }
+  .logobtn { flex:none; padding:3px; margin-left:-3px; background:transparent; border-color:transparent; border-radius:var(--radius-md); } header h1 { cursor:pointer; }
+  #about { width:min(520px, calc(100vw - 24px)); max-height:calc(100vh - 24px); overflow:auto; } .abouth { display:flex; align-items:center; gap:12px; margin-bottom:16px; } .abouth .logo { width:44px; height:44px; flex:none; } #about .abouth :is(h2, p) { margin:0; }
+  #about dl { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:8px 16px; margin:0 0 16px; line-height:1.45; } #about dt { color:var(--mut); } #about dd { margin:0; overflow-wrap:anywhere; } #about a { color:var(--color-accent); } #about dd button { margin-left:8px; }
+  #about details { margin-bottom:16px; } #about pre { max-height:240px; overflow:auto; margin:8px 0 0; padding:12px; white-space:pre-wrap; font-size:11px; line-height:1.5; background:var(--bg); border:1px solid var(--line); border-radius:var(--radius-md); }
+  @media (max-width:480px) { #about dl { grid-template-columns:1fr; gap:2px; } #about dd { margin-bottom:8px; } }
   header .hright { display:flex; align-items:center; justify-content:flex-end; gap:12px; min-width:0; }
   .modeseg { min-width:300px; }
   #modeTabs.modeseg button { flex:1 0 auto; padding:4px 16px; white-space:nowrap; }
@@ -192,6 +197,10 @@
   .ask { width:min(440px, calc(100vw - 24px)); padding:16px; color:var(--tx); background:var(--panel); border:1px solid var(--color-border-strong); border-radius:var(--radius-md); box-shadow:var(--shadow-pop); } .ask::backdrop { background:#0008; }
   .ask h2 { margin:0 0 6px; font-size:var(--font-lg); font-weight:650; } .ask p { margin:0 0 16px; line-height:1.45; color:var(--mut); } .ask .row { flex-wrap:wrap; justify-content:flex-end; gap:8px; }
   .hint { color:var(--mut); font-size:var(--font-sm); grid-column:1/3; }
+  #nameAsk input:not([type=checkbox]) { width:100%; margin-top:4px; } #nameAsk p { display:flex; align-items:baseline; gap:8px; margin:12px 0; } #nameAsk p b { font-size:var(--font-lg); font-variant-numeric:tabular-nums; white-space:nowrap; } #nameAsk .chk { margin-bottom:16px; } #nameDel { margin-right:auto; }
+  .diagpop { width:400px; } .diagh { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; } .diagh h2 { margin:0; font-size:var(--font-lg); font-weight:650; } .diagh button { min-width:28px; min-height:28px; padding:0; }
+  .diagn, #diagEst:not([hidden]) { display:flex; align-items:center; gap:16px; } .diagn b { display:block; font-size:var(--font-kpi); line-height:1.15; font-variant-numeric:tabular-nums; } .diagn span { color:var(--mut); font-size:var(--font-sm); } .diagn i { color:var(--mut); font-style:normal; }
+  #diagBody { display:grid; gap:8px; } #diagBody .fd > b { display:flex; justify-content:space-between; gap:8px; } #diagBody em { font-style:normal; font-variant-numeric:tabular-nums; white-space:nowrap; color:var(--mut); } #diagBody i { font-style:normal; font-weight:600; } #diagBody p { margin:4px 0; } #diagBody ul { margin:0; padding-left:18px; line-height:1.45; color:var(--tx); } #diagBody li + li { margin-top:4px; } #diagBody .fd > button { margin:8px 0 4px; }
   .score { grid-column:1/3; display:flex; align-items:center; gap:10px; }
   .score b { font-size:var(--font-kpi); font-variant-numeric: tabular-nums; }
   .score span { color:var(--mut); }
@@ -289,7 +298,7 @@
   .zoomctl { position:absolute; right:14px; bottom:25px; display:flex; gap:2px; z-index:1; } .zoomctl button { min-width:28px; height:28px; min-height:28px; padding:0 6px; font-size:var(--font-sm); background:var(--color-legend-bg); border-color:var(--line); color:var(--mut); } .zoomctl button:not(:disabled):hover { color:var(--tx); background:var(--panel2); }
   canvas:focus-visible { outline-offset:-3px; } .lowctl label { display:flex; gap:4px; align-items:center; white-space:nowrap; }
   .viewbar .views { flex:1; min-width:0; } .views button { white-space:nowrap; }
-  @media (max-width:1400px) { .views button { padding:0 7px; } .viewbar .vlabel:first-child, .viewbar .vsep { display:none; } } @media (max-width:1250px) { .viewbar .vlabel { display:none; } }
+  @media (max-width:1640px) { .viewbar .vlabel:first-child, .viewbar .vsep { display:none; } } @media (max-width:1480px) { .views button { padding:0 7px; } .viewbar .vlabel { display:none; } }
   .helppop { left:50%; right:auto; transform:translateX(-50%); width:min(680px, calc(100vw - 32px)); } .helppop h3 { margin:6px 0 2px; font-size:var(--font-md); } .helppop p { margin:0 0 4px; } .helppop kbd { font:inherit; font-weight:650; border:1px solid var(--color-border-strong); border-radius:var(--radius-sm); padding:0 5px; }
   .keys { display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:4px 14px; }
   .tag { display:inline-block; font-size:var(--font-xs); font-weight:650; letter-spacing:.04em; padding:1px 5px; border-radius:3px; background:color-mix(in srgb, var(--warn) 13%, transparent); color:var(--warn); border:1px solid color-mix(in srgb, var(--warn) 33%, transparent); vertical-align:1px; }
@@ -313,13 +322,17 @@
   #bigList input { width:16px; height:16px; } #bigList svg { flex:none; } #bigList .bn { flex:1; min-width:0; min-height:28px; padding:2px; text-align:left; line-height:1.25; font-size:var(--font-sm); background:transparent; border-color:transparent; overflow-wrap:anywhere; } #bigList button.bn:hover { text-decoration:underline; } #bigList .on .bn { font-weight:600; }
   #bigList b { font-variant-numeric:tabular-nums; font-size:var(--font-md); } #bigList .bsep { height:1px; margin:6px; background:var(--line); } #bigList .bn.fx { min-height:0; padding-left:2px; }
   /* título com menu em cada gráfico */
+  .bigside .sall { display:flex; gap:4px; padding:6px 6px 0; } .bigside .sall button { flex:1; min-height:28px; padding:2px 6px; font-size:var(--font-sm); } #bigList .bq { flex:none; min-width:30px; min-height:24px; padding:0 4px; font-size:var(--font-sm); font-weight:600; font-variant-numeric:tabular-nums; background:transparent; } #bigList .br > b { min-width:36px; text-align:right; }
+  /* a mesma lista, flutuando sobre os gráficos no tamanho normal */
+  body[data-big] #flutX, body:not([data-big]) .bigside [data-side] { display:none; } #btnFlut[aria-expanded=true] { background:var(--color-seg-on); border-color:var(--color-border-strong); box-shadow:inset 0 -2px 0 var(--acc); } #flutN { font-variant-numeric:tabular-nums; color:var(--mut); }
+  body[data-flut] .bigside { position:fixed; z-index:3; display:flex; flex-direction:column; width:270px; max-height:min(420px, 60vh); top:130px; right:calc(clamp(290px, 28vw, 360px) + 24px); background:var(--panel); border:1px solid var(--color-border-strong); border-radius:var(--radius-md); box-shadow:var(--shadow-pop); } body[data-flut] .bigside .sh { cursor:move; touch-action:none; user-select:none; } body[data-flut] #ovList { display:none; }
   body[data-big] .ctitle { position:absolute; left:54px; top:6px; z-index:1; display:flex; align-items:center; background:var(--color-legend-bg); border:1px solid var(--line); border-radius:var(--radius-sm); font-size:var(--font-sm); font-weight:600; } .ctitle span { padding:0 8px; line-height:26px; } .ctitle select { min-height:26px; padding:0 24px 0 8px; border:0; background-color:transparent; font-weight:600; }
   .ctitle select option { background:var(--panel); } .ctitle button { border-left:1px solid var(--line); border-radius:0; } body:not([data-big=both]) .ctitle button { display:none; }
   /* barra de ações */
   body[data-big] .bigbar { grid-area:3/1/4/3; display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:6px 14px; background:var(--panel); border-top:1px solid var(--line); }
   .bigbar button { white-space:nowrap; } .bigbar button[aria-pressed=true] { background:var(--color-seg-on); border-color:var(--color-border-strong); box-shadow:inset 0 -2px 0 var(--acc); } .bigbar .g { display:flex; gap:2px; align-items:center; } .bigbar label { display:flex; gap:6px; align-items:center; color:var(--mut); font-size:var(--font-sm); } .bigbar .bv { width:1px; height:20px; margin:0 4px; background:var(--line); } .bigbar .bigbtn { margin-left:auto; min-height:var(--size-control); }
   @media (max-width:1250px) { .bigkpi { gap:4px 14px; } .bigkpi div { min-width:88px; } .bigkpi b { font-size:18px; } }
-  @media (max-width:1250px) { .viewbar .bigbtn .lbl { display:none; } }
+  @media (max-width:1320px) { .viewbar .bigbtn .lbl { display:none; } } @media (max-width:1040px) { .views button { padding:0 4px; } .viewbar { gap:6px; padding:0 8px; } }
   /* Janela estreita ou zoom alto (WCAG 1.4.4): gráficos, ajustes e resultados um embaixo do outro, com rolagem da página.
      A mesma condição está em app.js (empilhado). */
   @media (max-width:900px), (max-height:500px) {
@@ -327,6 +340,7 @@
     header { display:flex; flex-wrap:wrap; height:auto; padding:8px 12px; } header .hright { flex:1 1 auto; } .statusbar { position:sticky; bottom:0; z-index:2; min-height:var(--size-status); }
     main { height:640px; } .footopen main { height:360px; }
     body[data-big] { display:flex; flex-direction:column; min-height:100vh; } body[data-big] main { flex:1 0 480px; height:auto; } body[data-big]:not([data-noside]) .bigside { width:auto; max-height:150px; border-right:0; border-bottom:1px solid var(--line); } body[data-big] .bigkpi { flex-wrap:wrap; order:-1; } .bigkpi .kx { flex-basis:100%; }
+    body[data-flut] .bigside { top:auto; bottom:calc(var(--size-status) + 12px); right:12px; width:min(300px, calc(100vw - 24px)); max-height:45vh; }
     .viewbar { height:auto; flex-wrap:wrap; padding:0 8px; } .views { flex-wrap:wrap; height:auto; } .views button { height:36px; }
     aside { border-left:0; border-top:1px solid var(--line); overflow:visible; }
     footer, .footopen footer { max-height:none; overflow-x:auto; } .ftop { position:static; }
@@ -357,13 +371,14 @@
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></symbol>
     <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
     <symbol id="i-max" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17M11 6h10M11 12h10M11 18h10"/></symbol>
     <symbol id="i-min" viewBox="0 0 24 24"><path d="M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7"/></symbol>
     <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
   </defs>
 </svg>
 <a class="skip" href="#passos">Skip to settings</a>
 <header>
-  <div class="brand"><svg class="logo" aria-hidden="true"><use href="#i-logo"/></svg><h1>TargetTune</h1><span id="projName" class="projname"></span><span id="saveState" class="savestate"></span>
+  <div class="brand"><button id="btnAbout" class="logobtn" type="button" aria-haspopup="dialog" aria-label="About TargetTune" title="About TargetTune: version, license and contact"><svg class="logo" aria-hidden="true"><use href="#i-logo"/></svg></button><h1>TargetTune</h1><span id="projName" class="projname"></span><span id="saveState" class="savestate"></span>
     <button id="btnVu" class="vubtn" type="button" aria-expanded="false" aria-controls="vuPop" aria-label="Microphone and reference levels" title="Microphone (M) and reference (R) levels. Click to open the panel">
       <span class="vurow"><span>M</span><span class="leds" data-vu="mic"></span></span><span class="vurow"><span>R</span><span class="leds" data-vu="ref"></span></span>
     </button>
@@ -391,6 +406,7 @@
     <button data-v="eq">Filters</button>
     <button data-v="q">Quality</button>
   </div>
+  <button type="button" class="bigbtn" id="btnFlut" aria-expanded="false" aria-controls="bigSide" aria-label="Measurement list over the charts" title="Check and uncheck measurements without leaving the charts (M)"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg><span class="lbl">Measurements</span><span id="flutN"></span></button>
   <button type="button" class="bigbtn" data-big="both"></button>
   </div>
   <div class="viewbar xo-only"><span class="vlabel">Top chart: <b>Magnitude of the ways</b></span><span class="vsep"></span><span class="vlabel" id="xoLowLbl">Bottom chart:</span>
@@ -444,7 +460,7 @@
 <div class="bigkpi room-only" role="group" aria-label="Cursor reading">
   <div><b id="kF">—</b><span id="kFl">frequency</span></div><div><b id="kM">—</b><span id="kMl">measurement</span></div><div><b id="kD">—</b><span>deviation from target</span></div><div><b id="kP">—</b><span>phase</span></div><div><b id="kC">—</b><span>coherence</span></div><div class="kx" id="kX"></div>
 </div>
-<section class="bigside room-only" id="bigSide" aria-label="Measurements in the charts"><div class="sh"><span>Measurements</span><button type="button" data-side aria-label="Collapse the measurement list" title="Collapse the list">«</button></div><div id="bigList"></div></section>
+<section class="bigside room-only" id="bigSide" aria-label="Measurements in the charts"><div class="sh"><span>Measurements</span><button type="button" id="flutX" aria-label="Close the measurement list" title="Close the list (M)">×</button><button type="button" data-side aria-label="Collapse the measurement list" title="Collapse the list">«</button></div><div class="sall"><button type="button" id="sideAll" title="Checks all measurements">All</button><button type="button" id="sideOne" title="Leaves only the active measurement">Active only</button></div><div id="bigList"></div></section>
 <div class="bigbar" id="bigBar" role="toolbar" aria-label="Enlarged chart actions">
   <button type="button" id="bbCap" class="room-only"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg>Capture</button><button type="button" id="bbReset" class="room-only">Reset average</button><button type="button" id="bbLock" class="room-only" aria-pressed="false">Lock cursor</button>
   <label class="room-only">Smoothing <select id="bbSm"></select></label><i class="bv room-only"></i>
@@ -564,6 +580,7 @@
       <select id="dspState" class="full" title="Avoids correcting twice: tells whether the measurement already includes a programmed EQ"><option value="flat">Flat (no room EQ programmed)</option><option value="app">With this app's EQ already programmed</option><option value="other">With another EQ / not sure</option></select>
       <label class="f full">Measurement name</label>
       <input id="mName" class="full" value="Position 1">
+      <label class="chk"><input type="checkbox" id="askName" checked>Ask for the name after each measurement</label>
       <button id="btnLevels" class="full" disabled title="Records 1 s of silence and plays a short sweep to check level, noise and headroom"><svg class="ic" aria-hidden="true"><use href="#i-levels"/></svg>Check levels</button>
       <div id="lvlBox" class="full"></div>
       <label class="f" for="dlyMs">Delay (ms)</label>
@@ -805,13 +822,92 @@
   <div id="helpBody"></div>
   <div class="vuhead"><b id="helpKeysT">Shortcuts</b><label class="row"><input type="checkbox" id="keysOn" checked>enabled</label></div>
   <div class="keys" id="helpKeys"></div>
-  <div class="hint">TargetTune 1.44.0 · © 2026 Helthon Neves Farias · free of charge, MIT + Commons Clause license</div>
+  <div class="hint">TargetTune 1.45.0 · © 2026 Helthon Neves Farias · free of charge, MIT + Commons Clause license</div>
+  <button type="button" id="helpAbout">About TargetTune</button>
 </div>
 <input type="file" id="fileIn"accept=".txt,.csv,.frd,.cal" hidden>
+<div class="vupop diagpop" id="diagPop" role="dialog" aria-labelledby="diagT" hidden>
+  <div class="diagh"><div><h2 id="diagT">How to improve the measurement</h2><div class="hint" id="diagName"></div></div><button type="button" id="diagX" aria-label="Close the diagnosis" title="Close (Esc)">✕</button></div>
+  <div class="diagn"><div><b id="diagNow"></b><span>current score</span></div><div id="diagEst"><i aria-hidden="true">→</i><div><b id="diagBest"></b><span>estimated score</span></div></div></div>
+  <div class="hint" id="diagSum"></div>
+  <div id="diagBody"></div>
+</div>
+<dialog class="ask" id="about" aria-labelledby="aboutT">
+  <div class="abouth"><svg class="logo" aria-hidden="true"><use href="#i-logo"/></svg><div><h2 id="aboutT">TargetTune</h2><p>Version <span id="aboutV"></span></p></div></div>
+  <p>Measures and aligns sound systems: room response, equalization and crossover.</p>
+  <dl><dt>Author and owner</dt><dd>Helthon Neves Farias</dd>
+    <dt>Contact and partnerships</dt><dd><a href="mailto:helthonfarias@yahoo.com.br?subject=TargetTune">helthonfarias@yahoo.com.br</a><button type="button" id="aboutCopy">Copy</button></dd>
+    <dt>Copyright</dt><dd>© 2026 Helthon Neves Farias</dd>
+    <dt>License</dt><dd>MIT + Commons Clause. Free to use, including in paid work. Selling the program requires a commercial license from the author.</dd></dl>
+  <details><summary>Full license text</summary><pre id="aboutLic" lang="en" tabindex="0" aria-label="Full license text">"Commons Clause" License Condition v1.0
+
+The Software is provided to you by the Licensor under the License, as defined
+below, subject to the following condition.
+
+Without limiting other conditions in the License, the grant of rights under
+the License will not include, and the License does not grant to you, the right
+to Sell the Software.
+
+For purposes of the foregoing, "Sell" means practicing any or all of the
+rights granted to you under the License to provide to third parties, for a fee
+or other consideration (including without limitation fees for hosting or
+consulting/ support services related to the Software), a product or service
+whose value derives, entirely or substantially, from the functionality of the
+Software. Any license notice or attribution required by the License must also
+include this Commons Clause License Condition notice.
+
+Software: TargetTune
+License: MIT
+Licensor: Helthon Neves Farias
+
+------------------------------------------------------------------------------
+
+Additional permission from the Licensor
+
+Using the Software as a working tool in your own professional activity, paid
+or not (for example, measuring, aligning or equalizing sound systems for
+clients), is allowed and is not considered to "Sell" the Software. This
+permission does not cover charging for the Software itself, for copies or modified versions of
+it, or for access to it.
+
+To sell the Software, a paid commercial license from the Licensor is required:
+https://github.com/hnfcontas-arch
+
+------------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2026 Helthon Neves Farias
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre></details>
+  <p>REW, Smaart, Open Sound Meter and the processor names belong to their owners. TargetTune is independent and has no affiliation with them.</p>
+  <div class="row"><button type="button" id="aboutX" class="pri">Close</button></div></dialog>
+<dialog class="ask" id="nameAsk" aria-labelledby="nameT"><h2 id="nameT">What should this measurement be called?</h2>
+  <label class="f" for="nameIn">Measurement name</label><input id="nameIn" maxlength="80" autocomplete="off">
+  <p id="nameQ"></p>
+  <p id="nameSame" role="status" hidden></p>
+  <label class="chk"><input type="checkbox" id="nameKeep" checked>Ask for the name after each measurement</label>
+  <div class="row"><button type="button" id="nameDel">Discard measurement</button><button type="button" id="nameTips">Save and see tips</button><button type="button" id="nameOk" class="pri">Save</button></div></dialog>
 <dialog class="ask" id="ask" aria-labelledby="askTitle" aria-describedby="askText"><h2 id="askTitle"></h2><p id="askText"></p><div class="row" id="askBtns"></div></dialog>
 <div class="toast" id="toast"><span id="toastMsg" role="status"></span><button id="toastUndo" type="button" hidden>Undo</button><button id="toastAct" type="button" hidden></button><button id="toastX" type="button" aria-label="Close notice">✕</button></div>
-<script src="dsp.js?v=1.44.0-en"></script>
-<script src="app.js?v=1.44.0-en"></script>
-<script src="xover.js?v=1.44.0-en"></script>
+<script src="dsp.js?v=1.45.0-en"></script>
+<script src="app.js?v=1.45.0-en"></script>
+<script src="xover.js?v=1.45.0-en"></script>
 </body>
 </html>

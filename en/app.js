@@ -65,6 +65,7 @@
   const isXo = m => m.xoWay !== undefined || !!m.xoSum || !!(window.XO && XO.getState().xo.verifyId === m.id); // via ou soma do crossover
   // Uma via sozinha não é uma medição da sala: no modo Sala ela não entra no gráfico, na média nem nas "marcadas". A marca (m.visible) continua valendo nas Vias.
   const isVia = m => m.xoWay !== undefined, foraDaSala = m => isVia(m) && modeKey() === 'room', shown = m => m.visible && !foraDaSala(m);
+  const naTela = m => m && (m.visible !== false || foraDaSala(m)) ? m : null; // a ativa também some do gráfico quando desmarcada
   function pickActive(mode, id) { // a guardada, se ainda existe; senão, uma do tipo certo
     const ult = fn => st.meas.filter(fn).pop(), m = st.meas.find(x => x.id === id)
       || (mode === 'room' ? st.meas.find(x => x.id === st.eqFor && !isXo(x)) || ult(x => !isXo(x)) : ult(isXo) || ult(() => true));
@@ -79,7 +80,7 @@
     'lfCut', 'lfSlope', 'hfCut', 'hfSlope', 'roomCurve', 'lfRise', 'lfRiseS', 'lfRiseE', 'hfFall', 'hfFallS', 'fLo', 'fHi', 'maxF', 'maxBoost',
     'overallBoost', 'maxCut', 'flat', 'smEq', 'eqFs', 'narrow', 'varyQ', 'allowLS', 'allowHS', 'cross',
     'cSnr', 'cThd', 'cRep', 'cCoh', 'cPos', 'cRefl', 'cRt', 'cC50', 'rD', 'envSel', 'qDef', 'rL', 'rW', 'rH', 'useW', 'noNull',
-    'magAvg', 'cohBlank', 'liveSrc', 'avgType', 'tTol', 'phView', 'irView', 'irBand', 'irSch', 'rtaBand', 'rtaPeak', 'cmpNorm', 'keysOn', 'ovNames', 'ovLevel', 'cohAlertOn', 'smSq', 'smLvl', 'refGate', 'tFit', 'tFitAll', 'splW', 'splT', 'splRef', 'rgSom', 'rgHz', 'rgW', 'rgLvl'];
+    'magAvg', 'cohBlank', 'liveSrc', 'avgType', 'tTol', 'phView', 'irView', 'irBand', 'irSch', 'rtaBand', 'rtaPeak', 'cmpNorm', 'keysOn', 'ovNames', 'ovLevel', 'cohAlertOn', 'smSq', 'smLvl', 'refGate', 'tFit', 'tFitAll', 'splW', 'splT', 'splRef', 'rgSom', 'rgHz', 'rgW', 'rgLvl', 'askName'];
   // ajustes que não existiam antes da 1.40: projeto antigo abre com o padrão, não com o que estava na tela
   const NOVOS = ['cC50', 'rD', 'envSel', 'qDef'], padrao = id => { const e = $(id); e.value = e.tagName === 'SELECT' ? ([...e.options].find(o => o.defaultSelected) || e.options[0]).value : e.defaultValue; };
   const val = id => { const e = $(id); return e.type === 'checkbox' ? e.checked : e.value; };
@@ -100,7 +101,7 @@
   // o cabeçalho mostra quando há algo que ainda não foi para o arquivo, e a falha do rascunho é avisada.
   const draft = { app: true, xo: true, saved: null, h: 0 };
   try { draft.saved = localStorage.getItem('aeqm.saved'); } catch (e) { /* sem acesso: conta como não salvo */ }
-  const SO_TELA = new Set(['outLvl', 'sig', 'smView', 'avgT', 'phView', 'irView', 'irBand', 'irSch', 'rtaBand', 'rtaPeak', 'cmpNorm', 'keysOn', 'ovNames', 'ovLevel', 'cohAlertOn', 'liveSrc', 'splW', 'splT', 'splRef', 'rgSom', 'rgHz', 'rgW', 'rgLvl']);
+  const SO_TELA = new Set(['outLvl', 'sig', 'smView', 'avgT', 'phView', 'irView', 'irBand', 'irSch', 'rtaBand', 'rtaPeak', 'cmpNorm', 'keysOn', 'ovNames', 'ovLevel', 'cohAlertOn', 'liveSrc', 'splW', 'splT', 'splRef', 'rgSom', 'rgHz', 'rgW', 'rgLvl', 'askName']);
   const temTrabalho = () => !!(st.meas.length || st.filters.length);
   function workSig() { // resumo do que iria para o arquivo, sem o que só muda a tela; igual antes e depois de recarregar a página
     const s = SETTINGS.filter(id => !SO_TELA.has(id) && !(id === 'tLevel' && val('tAuto'))).map(id => val(id));
@@ -199,13 +200,13 @@
   function criteria(m) {
     return { fLo: m && m.xoRange ? m.xoRange[0] : num('fLo'), fHi: m && m.xoRange ? m.xoRange[1] : num('fHi'), minSnr: num('cSnr') || 30, maxThd: num('cThd') || 10, maxRep: num('cRep') || 1,
       cohThr: num('cCoh') || 0.7, cohWide: !(m && m.xoRange) && val('tType') !== 'sub', maxSpatial: num('cPos') || 5, reflDb: num('cRefl') || -10, maxRt: num('cRt') || 0.6, minC50: num('cC50'),
-      calLoaded: !!st.cal, deviceLabel: (m && m.device) || '', room: { V: num('rL') * num('rW') * num('rH'), wall: num('rD') } };
+      calLoaded: !!st.cal, deviceLabel: (m && m.device) || '', via: !!(m && m.xoRange), room: { V: num('rL') * num('rW') * num('rH'), wall: num('rD') } };
   }
   const qCache = new Map();
   function quality(m) {
     if (!m) return null;
     const c = criteria(m), key = m.id + '|' + JSON.stringify(c);
-    if (!qCache.has(key)) { if (qCache.size > 30) qCache.clear(); qCache.set(key, D.assess({ ...m, db: measDb(m) }, c, G)); }
+    if (!qCache.has(key)) { if (qCache.size > 200) qCache.clear(); qCache.set(key, D.assess({ ...m, db: measDb(m) }, c, G)); }
     return qCache.get(key);
   }
   const SEV = { err: '✖', warn: '⚠', info: 'ℹ' };
@@ -219,6 +220,7 @@
       <div class="hint">How the number is obtained: 100 × (0.4 + 0.6 × coverage) − 25 per error − 7 per alert = ${cp.base.toFixed(0)} − ${cp.errPen} (${cp.errors} error${cp.errors === 1 ? '' : 's'}) − ${cp.warnPen} (${cp.warnings} alert${cp.warnings === 1 ? '' : 's'})${cp.cohPen ? ` − ${cp.cohPen.toFixed(0)} (low coherence outside the range)` : ''} = <b>${a.score}</b>, limited to 0–100. Coverage = ${(cp.coverage * 100).toFixed(0)}% of the adjustment range with weight ≥ 0.5.</div>
       <table class="mini"><tr><th style="text-align:left">Verifiable criterion</th><th>Measured</th><th>Limit</th><th></th></tr>${a.criteria.map(c => `<tr><td style="text-align:left">${c.name}</td><td>${fmtV(c.value, c.unit)}</td><td>${c.limit}${c.unit && c.value !== null ? ' ' + c.unit : ''}</td><td style="color:${c.ok === null ? 'var(--mut)' : c.ok ? 'var(--ok)' : 'var(--bad)'}">${c.ok === null ? 'not measured' : c.ok ? '✓' : '✖'}</td></tr>`).join('')}</table>`;
     if (m.source === 'demo' || m.source === 'file') h += `<div class="hint">${m.source === 'file' ? 'Imported measurement' : 'Synthetic curve'}: ${m.coh ? 'no SNR or distortion data' : 'no SNR, distortion or coherence data'} — the assessment is partial.</div>`;
+    const dg = diag(m); if (dg && dg.items.length) h += `<button type="button" class="full${a.score < 75 ? ' pri' : ''}" data-diag="${m.id}">How to improve this measurement</button>`;
     h += a.findings.map(f => `<div class="fd ${f.sev}"><b>${SEV[f.sev]} ${f.title}</b><small>${f.detail}</small></div>`).join('') || '<div class="fd info"><b>No problems found</b></div>';
     if (q.rt && q.rt.length) {
       h += '<table class="mini"><tr><th>Octave</th>' + q.rt.map(b => `<th>${b.f >= 1000 ? b.f / 1000 + 'k' : b.f}</th>`).join('') + '</tr>'
@@ -277,7 +279,7 @@
   $('envSel').innerHTML = '<option value="" selected>Custom</option>' + Object.entries(ENVS).map(([k, e]) => `<option value="${k}">${e.n}</option>`).join('');
   function envInfo() {
     const e = envOf(), v = x => String(x);
-    putText($('envInfo'), !e ? 'Choose an environment to fill in the target, or adjust the fields.' : `${e.rise[0] ? `Bass +${v(e.rise[0])} dB` : 'No bass boost'}, highs −${v(e.fall[0])} dB per octave from ${v(e.fall[1] / 1000)} kHz. ${e.t || 'Curve from the reference handout.'} This is a starting point: fine-tune by ear.`);
+    putText($('envInfo'), !e ? 'Choose an environment to fill in the target, or adjust the fields.' : `${e.rise[0] ? `Bass +${v(e.rise[0])} dB` : 'No bass boost'}, highs −${v(e.fall[0])} dB per octave from ${v(e.fall[1] / 1000)} kHz. ${e.t ? e.t + ' ' : ''}This is a starting point: fine-tune by ear.`);
   }
   function applyEnv() {
     const e = envOf(); if (e) {
@@ -394,7 +396,7 @@
       const off = ovOff(mm, m), v = D.smooth(measDb(mm), sv, G).map(x => x + off); series.o.push({ id: mm.id, name: mm.name, color: mm.color, v, off, dash: dashOf(mm) }); curve(ctx, X, Y, blank(v, mm.coh), mm.color + 'cc', 1.5, dashOf(mm));
     }
     const mSm = m ? D.smooth(measDb(m), sv, G).map(v => v + manOff(m)) : null;
-    if (m && st.show.meas) { series.m = mSm; curve(ctx, X, Y, blank(mSm, m.coh), m.color, 2.4); }
+    if (naTela(m) && st.show.meas) { series.m = mSm; curve(ctx, X, Y, blank(mSm, m.coh), m.color, 2.4); }
     const al = cohCheck(); // faixa âmbar no pé do gráfico onde a coerência está abaixo do limite
     if (al) { ctx.fillStyle = '#f5a524'; for (let i = 0; i < G.length - 1; i++) if (al.bad[i]) ctx.fillRect(X(G[i]), h - PAD.b - 4, X(G[i + 1]) - X(G[i]) + 0.5, 4); }
     if (st.show.target) { series.t = target; curve(ctx, X, Y, target, C.target, 1.5, [6, 4]); }
@@ -432,13 +434,13 @@
     if (rows.length > nMax) { const d = document.createElement('div'); d.textContent = `and ${rows.length - nMax} more`; el.append(d); }
   }
   // Aviso de coerência baixa: no tempo real (revisto a cada 2 s, para não piscar) e na medição ativa que tenha coerência
-  const COH_CAUSE = { delay: 'Drops toward the highs: check the delay (Delay finder).', low: 'Worse in the lows: raise the level, use slower averaging and look for background noise.', all: 'Low almost everywhere: check the delay, the reference cable and the level.', part: 'It may be noise, reverberation or cancellation. Don\'t base EQ decisions on these ranges.' };
-  const cohThr = () => num('cCoh') || 0.7, cohOf = m => m && m.coh ? D.cohAlert(m.coh, cohThr(), G) : null;
+  const COH_CAUSE = { delay: 'Drops toward the highs: check the delay (Delay finder).', low: 'Worse in the lows: raise the level, use slower averaging and look for background noise.', sala: 'The delay is right: it is distance, reverberation or noise. Move the microphone closer or measure with Sweep.', all: 'Low almost everywhere: check the delay, the reference cable and the level.', part: 'It may be noise, reverberation or cancellation. Don\'t base EQ decisions on these ranges.' };
+  const cohThr = () => num('cCoh') || 0.7, cohOf = m => m && m.coh ? D.cohAlert(m.coh, cohThr(), G, 40, 16000, m.phase) : null;
   const cohBands = al => al.bands.slice(0, 3).map(b => b).join('; ') + (al.bands.length > 3 ? ` and ${al.bands.length - 3} more` : '') || 'narrow ranges';
   let cohT = 0;
   function cohCheck() {
     const L = st.live, m = activeMeas(), el = $('cohWarn');
-    const al = !val('cohAlertOn') ? null : L ? (L.hasRef && L.n > 8 && L.coh ? D.cohAlert(L.coh, cohThr(), G) : null) : st.show.meas ? cohOf(m) : null;
+    const al = !val('cohAlertOn') ? null : L ? (L.hasRef && L.n > 8 && L.coh ? D.cohAlert(L.coh, cohThr(), G, 40, 16000, L.phRaw) : null) : st.show.meas ? cohOf(m) : null;
     if (!L || performance.now() - cohT > 2000) { cohT = performance.now();
       el.hidden = !al; if (al) { el.className = 'cohwarn room-only ' + al.level; putText(el, `⚠ ${L ? 'Low coherence' : `Low coherence in "${m.name}"`}: ${cohBands(al)} (limit ${String(cohThr())}). ${COH_CAUSE[al.cause]}`); } }
     return al;
@@ -459,7 +461,7 @@
       const v = mode === 'gd' ? D.groupDelay(s, 6, G) : D.unwrapPhase(s, F0, G); return v.map((x, i) => db[i] < mx - 40 || (coh && coh[i] < Math.max(bl, 0)) ? NaN : x);
     };
     for (const mm of st.meas) { if (!shown(mm) || mm === m) continue; const p = phaseOf(mm); if (p) rows.push([mm.name, calc(p, D.cxDb(p.re, p.im), mm.coh), mm.color + 'aa', 1.2, dashOf(mm)]); }
-    const p = phaseOf(m);
+    const p = phaseOf(naTela(m));
     if (p) { const db = D.cxDb(p.re, p.im); rows.push([m.name, calc(p, db, m.coh), m.color, 1.8]);
       if (eqOn && st.show.pred) { const f = D.sectionsCx(st.filters.filter(x => x.enabled !== false).map(x => D.bq(x, FS)), FS, G);
         rows.push(['predicted', calc({ re: p.re.map((r, i) => r * f.re[i] - p.im[i] * f.im[i]), im: p.re.map((r, i) => r * f.im[i] + p.im[i] * f.re[i]) }, db, m.coh), C.pred, 1.4, PRED_DASH]); } }
@@ -498,7 +500,7 @@
     const sm = cx => sv ? D.smoothCx(cx.re, cx.im, sv, G) : cx;
     let drawn = 0;
     for (const mm of st.meas) { if (!shown(mm) || mm === m) continue; const p = phaseOf(mm); if (!p) continue; plot(sm(p), D.cxDb(p.re, p.im), mm.color + 'aa', 1.2, dashOf(mm), null, mm.coh); drawn++; }
-    const p = phaseOf(m);
+    const p = phaseOf(naTela(m));
     if (p) {
       const s = sm(p); plot(s, D.cxDb(p.re, p.im), m.color, 1.8, null, null, m.coh); drawn++;
       lowRead = i => `phase ${menos(Math.round(Math.atan2(s.im[i], s.re[i]) * 180 / Math.PI))}°`;
@@ -535,7 +537,7 @@
       ctx.fillStyle = '#16181d'; ctx.fillRect(0, 0, w, h);
       ctx.font = '11px ' + FONT; ctx.fillStyle = C.axis;
       // todas as medições visíveis com impulso, no mesmo eixo de tempo absoluto (0 = início da gravação)
-      const list = st.meas.filter(x => x.ir && (shown(x) || x === m));
+      const list = st.meas.filter(x => x.ir && (shown(x) || x === naTela(m)));
       if (!list.length) { ctx.textAlign = 'center'; ctx.fillText('The impulse response appears here after you measure with a sweep (kept only in the current session).', w / 2, h / 2); return; }
       const ref = m && m.ir ? m : list[0], dl = list.map(x => x.delayMs);
       const zoom = st.irZoom !== false;
@@ -626,7 +628,7 @@
     }
     if (view === 'coh') {
       const { X, Y } = freqAxes(ctx, w, h, 0, 1, 0.25, v => v.toFixed(2), '');
-      const co = st.live && st.live.coh ? st.live.coh : m && m.coh;
+      const co = st.live && st.live.coh ? st.live.coh : naTela(m) && m.coh;
       let others = 0; for (const x of st.meas) if (shown(x) && x.coh && x.coh !== co) { curve(ctx, X, Y, x.coh, x.color + 'bb', 1.2, dashOf(x)); others++; }
       { const y = Y(cohThr()); ctx.strokeStyle = '#f5a524'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(w - PAD.r, y); ctx.stroke(); ctx.setLineDash([]); }
       if (co) { curve(ctx, X, Y, co, st.live || !others ? C.coh : m.color, 1.8); lowRead = i => `coherence ${co[i].toFixed(2)}`; }
@@ -656,7 +658,7 @@
     if (ref) {
       const sm = x => D.smooth(measDb(x), sv, G).map(v => v + manOff(x)), base = sm(ref), [a, b] = val('tType') === 'sub' ? [gi(30), gi(120)] : [gi(200), gi(8000)];
       const add = (name, db, coh, color, lw, dash) => { let off = 0; if (val('cmpNorm')) { for (let i = a; i <= b; i++) off += db[i] - base[i]; off /= b - a + 1; } rows.push([name, blank(db.map((v, i) => v - base[i] - off), coh), color, lw, off, dash]); };
-      for (const x of st.meas) if (x !== ref && (shown(x) || x === m)) add(x.name, sm(x), x.coh, x.color, x === m ? 2 : 1.2, dashOf(x));
+      for (const x of st.meas) if (x !== ref && (shown(x) || x === naTela(m))) add(x.name, sm(x), x.coh, x.color, x === m ? 2 : 1.2, dashOf(x));
       if (st.live && st.live.tf) add('real time', st.live.tf, st.live.coh, '#ffffff', 2);
     }
     const { X, Y } = freqAxes(ctx, w, h, -18, 18, 6, v => (v > 0 ? '+' : '') + menos(v));
@@ -817,9 +819,9 @@
       dica(cb, `Show "${m.name}" and include it in the average`, 'show / include in the average'); if (foraDaSala(m)) dica(cb, `"${m.name}" is a way: it is not included in the chart or in the room average`, 'Way: only shown in Ways mode. To see it here, click its name'); dica(cor, `Color of the "${m.name}" curve`, 'curve color'); dica(ren, `Rename "${m.name}"`, 'rename'); dica(del, `Delete "${m.name}"`, 'delete');
       dica(det, `${m.note ? 'Has notes. ' : ''}Notes and dB offset for "${m.name}"`, `${m.note ? 'Has notes. ' : ''}Notes and dB offset`);
       det.onclick = () => { st.det = st.det === m.id ? null : m.id; renderList(); if (st.det) { const t = L.querySelector('.mdet textarea'); if (t) t.focus(); } };
-      cb.onchange = () => { m.visible = cb.checked; save(); drawTop(); drawBottom(); };
+      cb.onchange = () => { m.visible = cb.checked; save(); drawTop(); drawBottom(); syncFlut(); };
       cor.oninput = () => { m.color = cor.value; drawTop(); drawBottom(); }; cor.onchange = () => { save(); buildLegend(); };
-      name.onclick = () => { st.active = m.id; st.y = null; renderList(); redraw(); save(); };
+      name.onclick = () => { st.active = m.id; if (!foraDaSala(m)) m.visible = true; st.y = null; renderList(); redraw(); save(); };
       ren.onclick = () => { const n = prompt('Measurement name', m.name); if (n) { m.name = n; renderList(); save(); } };
       del.onclick = () => removeMeas(m);
       L.appendChild(d); if (st.det === m.id) L.appendChild(measDetails(m));
@@ -1278,7 +1280,7 @@
     const post = Math.min(...recs.map((r, j) => { let mx = 0, e = 0; for (let i = 0; i < n; i++) mx = Math.max(mx, Math.abs(r.x[i])); for (let i = n - 1; i > 0; i--) if (Math.abs(r.x[i]) > mx * 0.1) { e = i; break; } return (n - e - pks[j]) / fs; }));
     const w = D.windowIR(ir, fs, L, R), db = D.irToResponse(w.ir, fs, G);
     const q = D.analyzeSweep({ ir, irs: irs.length > 1 ? irs : null, pks, pk: w.peakIndex, fs, T, f1, f2, winL: L, winR: R, peakIn, post, arr: { leak: arrs.some(a => a.leak), out: arrs.map(a => a.out).find(v => v !== null) ?? null } });
-    q.processing = processing;
+    q.processing = processing; q.T = T; q.reps = recs.length;
     const cx = D.fdwResponse(ir, w.peakIndex, fs, 8, G); // magnitude + fase (janela dependente da frequência), p/ crossover
     return { name, db, source: 'mic', fs, ir: w.ir, irLeft: Math.round(L * fs / 1000), delayMs: w.delayMs, q, device, cx: { re: cx.re, im: cx.im, pk: w.peakIndex }, band: [f1, f2] };
   }
@@ -1311,6 +1313,9 @@
       if (d > -0.5) throw new Error('the loopback is clipping. Reduce the gain of the reference input.');
     }
     setStatus('Analyzing…'); await sleep(20);
+    const semRef = recs.map((r, j) => D.refRatio(r.x, sw, fs) < 0.25 ? j + 1 : 0).filter(Boolean); // confere cada repetição: uma só sem referência já estraga a média
+    if (semRef.length) setStatus('Stopped');
+    if (semRef.length) throw new Error(`the sweep did not show up in the reference (repetition ${semRef.join(', ')}). ${a.extRef ? 'Check the loopback cable and the reference channel, or use the internal reference.' : 'Close other audio programs.'} Nothing was saved; measure again.`);
     const ts = a.stream.getAudioTracks()[0].getSettings();
     return { recs, fs, T, peakIn: clip, f1, f2, device: $('inDev').selectedOptions[0]?.textContent || '', processing: !!(ts.echoCancellation || ts.autoGainControl || ts.noiseSuppression) };
   }
@@ -1319,9 +1324,83 @@
     m.dspState = val('dspState'); const comEq = st.filters.length && st.eqFor; if (m.dspState === 'app' && comEq) markEq(m); m.mic = MICS[val('micSel')] || ''; addMeasurement(m); bumpName(); showDelay(m.delayMs, undefined, 'Delay of the last sweep');
     const qa = quality(m);
     setStatus(`Measurement ready · quality ${qa.score}/100 · delay ${m.delayMs.toFixed(1)} ms · peak ${m.q.peakIn.toFixed(1)} dBFS`);
-    if (qa.score < 50) st.lower = 'q'; syncTabs(); drawBottom(); askEq(m);
+    if (qa.score < 50) st.lower = 'q'; syncTabs(); drawBottom(); nameNew(m).then(ok => ok && askEq(m));
   }
   function bumpName() { const n = $('mName'); const m = n.value.match(/^(.*?)(\d+)$/); if (m) n.value = m[1] + (+m[2] + 1); }
+
+  // Nome dado na hora: a medição já está guardada com o nome sugerido, então fechar a pergunta não perde nada.
+  // Devolve false se a pessoa descartou a medição.
+  function nameNew(m, { fixa = false } = {}) { // fixa: via ou verificação, que o crossover usa; não se descarta por aqui
+    const a = quality(m), dg = diag(m), ruim = dg && a.score < 75 && dg.items[0];
+    const igual = !fixa && !isVia(m) && !a.components.falha && st.meas.find(x => x !== m && !isVia(x) && x.dspState === m.dspState && !!x.eqOn === !!m.eqOn && D.samePlace(x, m, G)), aviso = igual ? `This looks like the same spot as "${igual.name}". If it was meant to be another position, move the microphone 30 to 50 cm and measure again.` : '';
+    if (!val('askName')) { if (ruim) toast(`Quality ${a.score}/100. Biggest factor: ${ruim.title}.`, diagAct(m)); else if (aviso) toast(aviso); return Promise.resolve(true); }
+    putText($('nameSame'), aviso); $('nameSame').hidden = !aviso;
+    const d = $('nameAsk'), i = $('nameIn'), sug = m.name, q = $('nameQ'), teve = document.activeElement; let sai = '';
+    i.value = sug; $('nameKeep').checked = true; $('nameDel').hidden = fixa; $('nameTips').hidden = !(dg && dg.items.length && a.score < 75);
+    q.innerHTML = '<b></b><span></span>'; q.firstChild.style.color = scoreColor(a.score); q.firstChild.textContent = `${a.score}/100`; q.lastChild.textContent = `Quality: ${a.rating}.${ruim ? ` Biggest factor: ${ruim.title}.` : ''}`;
+    return new Promise(res => {
+      for (const [id, v] of [['nameDel', 'del'], ['nameTips', 'dicas'], ['nameOk', 'ok']]) $(id).onclick = e => { e.preventDefault(); sai = v; d.close(); };
+      d.onclose = () => {
+        if ($('nameKeep').checked === false) { $('askName').checked = false; save(); }
+        if (teve && teve.isConnected && teve !== document.body) teve.focus();
+        if (sai === 'del') { removeMeas(m); return res(false); }
+        const n = i.value.replace(/[<>&"]/g, '').trim(); // o nome entra em tabelas montadas como HTML
+        if (sai && n && n !== sug) {
+          m.name = n; renderList(); redraw(); save();
+          const s = n.replace(/ \(RT\)$/, '').match(/^(.*?)(\d+)$/); if (s && !fixa) $('mName').value = s[1] + (+s[2] + 1); // "Palco 1" → a próxima sugestão é "Palco 2"
+        }
+        if (sai === 'dicas') showDiag(m); res(true);
+      };
+      d.showModal(); i.focus(); i.select();
+    });
+  }
+  $('nameAsk').addEventListener('keydown', e => e.stopPropagation()); // os atalhos do app não valem aqui
+  $('nameIn').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('nameOk').click(); } });
+
+  // ---------------- Diagnóstico: por que a nota saiu baixa e o que fazer ----------------
+  const dCache = new Map();
+  function diag(m) { // só para o que tem dados de qualidade
+    if (!m || m.source === 'file' || m.source === 'file-cx') return null;
+    const c = criteria(m);
+    if (m.coh) { // um sweep do mesmo projeto diz quanto som direto chega ao microfone
+      const s = [...st.meas].reverse().find(x => x.source === 'mic' && !isVia(x) && x.q && x.q.rt && x.q.snr && D.median(Array.from(x.q.snr)) >= 20 && !D.captureFault(x)), b = s && s.q.rt.find(x => x.f === 1000);
+      if (b && b.drr < -3) c.direto = { nome: s.name, drr: b.drr };
+    }
+    const key = m.id + '|' + JSON.stringify(c); if (!dCache.has(key)) { if (dCache.size > 60) dCache.clear(); dCache.set(key, D.diagnose({ ...m, db: measDb(m) }, c, G)); }
+    return dCache.get(key);
+  }
+  const diagAct = m => { const g = diag(m); return g && g.items.length && quality(m).score < 75 ? { act: ['How to improve', () => showDiag(m)] } : {}; };
+  const ACOES = { levels: () => 'Check levels now', delay: () => 'Open the Delay finder', sweep: a => `Use a ${a.T} s sweep and ${a.reps} repetitions`, range: a => `Start Auto-EQ at ${a.lo} Hz` };
+  let diagId = null, diagDe = null;
+  function showDiag(m) {
+    const g = diag(m), P = $('diagPop'); if (!g) return; if (P.hidden) diagDe = document.activeElement; diagId = m.id;
+    const v = quality(m).score, sala = g.items.filter(i => i.onde === 'sala').length, fazer = g.items.length - sala;
+    $('diagName').textContent = m.name; $('diagNow').textContent = v; $('diagNow').style.color = scoreColor(v); $('diagEst').hidden = g.best === null; $('diagBest').textContent = g.best ?? ''; $('diagBest').style.color = scoreColor(g.best);
+    $('diagSum').textContent = g.best === null ? 'Solve the first item and measure again. Only then can the app assess the rest.' : !g.items.length ? 'Nothing to fix: this measurement is good enough to calculate the EQ.' : !fazer ? 'What costs points comes from the room. Repeating the measurement does not change the score: average 3 to 9 positions.'
+      : `Fix these in the order below and measure again. The estimated score assumes that ${fazer === 1 ? 'this item has been solved' : 'these items have been solved'}${sala ? '; what belongs to the room still counts' : ''}.`;
+    const G1 = [['medir', 'When measuring'], ['equip', 'In the equipment'], ['sala', 'From the room: measuring again does not change it']], tag = Object.fromEntries(G1);
+    $('diagBody').replaceChildren(...g.items.map((it, k) => {
+      const d = document.createElement('div'); d.className = 'fd ' + (it.onde === 'sala' ? 'info' : it.gain >= 20 ? 'err' : 'warn');
+      d.innerHTML = '<b><span></span><em></em></b><small><i></i><p></p><ul></ul></small>'; d.querySelector('span').textContent = `${k + 1}. ${it.title}`; d.querySelector('em').textContent = it.gain ? `−${it.gain} pts` : ''; d.querySelector('i').textContent = tag[it.onde]; d.querySelector('p').textContent = it.why;
+      d.querySelector('ul').append(...it.steps.map(t => Object.assign(document.createElement('li'), { textContent: t })));
+      if (it.act && !(it.act.k === 'range' && isVia(m))) { const b = document.createElement('button'); b.type = 'button'; b.textContent = ACOES[it.act.k](it.act); b.onclick = () => diagDo(it.act); d.append(b); }
+      return d;
+    }));
+    if (P.hidden) { showVu(false); showSpl(false); } P.hidden = false; P.scrollTop = 0; $('diagX').focus();
+  }
+  function closeDiag() { const P = $('diagPop'); if (P.hidden) return; const dentro = P.contains(document.activeElement); P.hidden = true; diagId = null; if (dentro && diagDe && diagDe.isConnected && diagDe.offsetParent) diagDe.focus(); }
+  function diagDo(a) {
+    const set = (id, v) => { const e = $(id); e.value = String(v); e.dispatchEvent(new Event('change', { bubbles: true })); };
+    if (a.k === 'sweep') { set('sweepLen', a.T); set('reps', a.reps); save(); toast(`Next measurements: ${a.T} s sweep, ${a.reps} repetitions.`); return; }
+    if (a.k === 'range') { const m = st.meas.find(x => x.id === diagId); set('fLo', a.lo); redraw(); save(); if (m) showDiag(m); toast(`Auto-EQ now starts at ${a.lo} Hz. The score was recalculated for this range.`); return; }
+    if (!st.audio) { toast('Turn the audio on in step 1 (Equipment) first.'); return; }
+    closeDiag(); setBig('');
+    if (st.mode === 'xover') { toast('Use the levels button next to the way, in step 2.'); return; }
+    setSig(a.k === 'delay' ? 'live' : val('sig')); openStep('medir', 'sec-sig', a.k === 'delay' ? 'btnFind' : 'btnLevels'); if (a.k === 'levels') $('btnLevels').click();
+  }
+  $('diagX').onclick = closeDiag;
+  document.addEventListener('click', e => { const b = e.target.closest('[data-diag]'); if (b) { const m = st.meas.find(x => String(x.id) === b.dataset.diag); if (m) showDiag(m); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('diagPop').hidden && !$('ask').open) { e.stopImmediatePropagation(); closeDiag(); } });
 
   // --- Tempo real (função de transferência de dois canais; sinal: ruído rosa, música ou externo) ---
   let music = null; // { name, data: Float32Array, fs }
@@ -1863,7 +1942,7 @@ Calculate anyway?`)) return;
     const lv = splCal() && a.spl && a.spl.read('A');
     const m = { name: val('mName') + ' (RT)', spl: lv ? +(lv.slow + splCal().off).toFixed(1) : undefined, db: Float64Array.from(L.raw), coh: Float64Array.from(L.coh), phase: L.phRaw ? { re: Float64Array.from(L.phRaw.re), im: Float64Array.from(L.phRaw.im) } : undefined, dspState: val('dspState'), source: 'mic', device: $('inDev').selectedOptions[0]?.textContent || '',
       q: { peakIn: a.peakHold, processing: !!(ts.echoCancellation || ts.autoGainControl || ts.noiseSuppression) } };
-    addMeasurement(m); bumpName(); { const al = cohOf(m); toast(`Curve captured · quality index ${quality(m).score}/100` + (al ? ` · ⚠ low coherence in ${cohBands(al)}` : '')); }
+    addMeasurement(m); bumpName(); if (!val('askName')) { const al = cohOf(m); toast(`Curve captured · quality index ${quality(m).score}/100` + (al ? ` · ⚠ low coherence in ${cohBands(al)}` : ''), diagAct(m)); } else nameNew(m);
   };
   $('btnPink').onclick = e => {
     if (e.detail) $('btnPink').blur(); // clique de mouse: solta o foco, para a barra de espaço capturar em vez de desligar
@@ -1908,7 +1987,7 @@ Calculate anyway?`)) return;
   };
   const KEYS_XO = [['F', 'enlarges the charts or goes back'], ['?', 'opens this help'], ['Esc', 'closes panels and warnings and exits the enlarged view'], ['Ctrl/⌘ + Z', 'undoes a deletion while the notice is on screen']];
   const KEYS = [['G', 'turns real time on or off'], ['Space', 'captures the real-time curve'], ['V', 'restarts the average'], ['L', 'finds the delay (Delay finder)'], ['D', 'turns delay tracking on or off'], [', .', 'delay −1 / +1 sample'], ['+ −', 'pink noise or music level, 1 dB per press'], ['C', 'shows or hides coherence'],
-    ['Q', 'compares with the active measurement'], ['P', 'holds the RTA peaks'], ['X', 'shows or hides the target'], ['Z', 'goes to the next measurement'], ['1 to 8', 'switches the bottom chart'], ['F', 'enlarges the charts or goes back'], ['Ctrl + click', 'locks the cursor and shows the difference'], ['← →', 'with the chart focused, moves the cursor (Shift: 1 octave); Enter locks it'], ['Ctrl/⌘ + Z', 'undoes a deletion while the notice is on screen'], ['Esc', 'closes panels and warnings, releases the locked cursor and exits the enlarged view'], ['?', 'opens this help']];
+    ['Q', 'compares with the active measurement'], ['P', 'holds the RTA peaks'], ['X', 'shows or hides the target'], ['Z', 'goes to the next measurement'], ['1 to 8', 'switches the bottom chart'], ['M', 'opens or closes the measurement list over the charts'], ['F', 'enlarges the charts or goes back'], ['Ctrl + click', 'locks the cursor and shows the difference'], ['← →', 'with the chart focused, moves the cursor (Shift: 1 octave); Enter locks it'], ['Ctrl/⌘ + Z', 'undoes a deletion while the notice is on screen'], ['Esc', 'closes panels and warnings, releases the locked cursor and exits the enlarged view'], ['?', 'opens this help']];
   function renderHelp() {
     const xo = st.mode === 'xover', T = xo ? LER_XO : LER;
     $('helpBody').innerHTML = (xo ? ['top', 'phase', 'ir'] : ['top', st.lower]).map(k => `<h3>${T[k][0]}</h3><p>${T[k][1]}</p>`).join('') + (xo ? '' : '<div class="hint">Switch the bottom chart tab to read about the others.</div>');
@@ -1978,23 +2057,51 @@ Calculate anyway?`)) return;
   $('bbSm').onchange = e => { $('smView').value = e.target.value; $('smView').dispatchEvent(new Event('change', { bubbles: true })); };
   // Lista de medições ao lado dos gráficos. Os cliques passam pela lista do painel, para as duas fazerem o mesmo
   function renderSide() {
-    if (!bigOf() || st.mode === 'xover') return;
+    syncFlut(); if (!(bigOf() || flut.on) || st.mode === 'xover' || !lastTop) return;
     const s = lastTop.series, el = $('bigList'), ms = st.meas.filter(m => !foraDaSala(m) || m.id === st.active);
     const fx = [['t', 'Target', C.target, [6, 4]], ['p', 'Predicted', C.pred, PRED_DASH], ['l', 'Real time', '#ffffff', null]].filter(r => s[r[0]]);
-    const key = JSON.stringify([isLight(), st.active, ms.map(m => [m.id, rowName(m), m.color, shown(m), dashOf(m)]), fx.map(r => r[0])]); if (el.dataset.key === key) return; el.dataset.key = key;
-    const a = document.activeElement, foco = el.contains(a) && [a.closest('.br').dataset.k, a.tagName];
+    const key = JSON.stringify([isLight(), st.active, ms.map(m => [m.id, rowName(m), m.color, shown(m), dashOf(m), notaDe(m)]), fx.map(r => r[0])]); if (el.dataset.key === key) return; el.dataset.key = key;
+    const a = document.activeElement, foco = el.contains(a) && a.closest('.br') && [a.closest('.br').dataset.k, a.className ? '.' + a.className : a.tagName];
     const linha = (k, nome, cor, dash, on) => { const d = document.createElement('div'); d.className = 'br' + (on ? ' on' : ''); d.dataset.k = k; d.innerHTML = `<svg width="22" height="4" aria-hidden="true"><path d="M0 2H22" stroke="${ink(cor)}" stroke-width="${on ? 3 : 2}" stroke-dasharray="${(dash || []).join(' ')}"/></svg><span class="bn fx"></span><b></b>`; d.querySelector('.bn').textContent = nome; return d; };
     el.replaceChildren(...ms.map(m => {
       const on = m.id === st.active, d = linha(m.id, '', m.color, dashOf(m), on), cb = document.createElement('input'), b = document.createElement('button'), clica = q => { const x = $('mList').querySelector(`[data-mid="${m.id}"] [data-a="${q}"]`); if (x) x.click(); };
       cb.type = 'checkbox'; cb.checked = shown(m); cb.disabled = foraDaSala(m); cb.setAttribute('aria-label', `Show "${m.name}" and include it in the average`); cb.title = 'show / include in the average'; cb.onchange = () => clica('ver');
       b.type = 'button'; b.className = 'bn'; b.textContent = rowName(m); b.setAttribute('aria-pressed', on); b.title = on ? 'Active measurement' : 'Make active'; b.onclick = () => clica('ativa');
-      d.prepend(cb); d.querySelector('.bn').replaceWith(b); return d;
+      d.prepend(cb); d.querySelector('.bn').replaceWith(b);
+      const v = notaDe(m); if (v !== null) { const n = document.createElement('button'); n.type = 'button'; n.className = 'bq'; n.dataset.diag = m.id; n.textContent = v; n.style.color = scoreColor(v); n.title = `Quality ${v}/100. Click to see how to improve it`; n.setAttribute('aria-label', `Quality of "${m.name}": ${v} out of 100. See how to improve it`); d.append(n); }
+      return d;
     }), ...(fx.length && ms.length ? [Object.assign(document.createElement('div'), { className: 'bsep' })] : []), ...fx.map(r => linha(r[0], r[1], r[2], r[3], false)));
     if (!el.children.length) el.innerHTML = '<div class="hint">No measurements yet.</div>';
     if (foco) { const e = [...el.children].find(x => x.dataset.k === foco[0])?.querySelector(foco[1]); if (e) e.focus(); }
   }
+  const notaDe = m => diag(m) ? quality(m).score : null;
+  // A mesma lista, flutuando sobre os gráficos no tamanho normal. Aberta ou fechada e o lugar ficam guardados no navegador
+  const flut = { on: false, x: null, y: null }; try { Object.assign(flut, JSON.parse(localStorage.getItem('aeqm.flut') || '{}')); } catch (e) { /* fica o padrão */ }
+  const flutStore = () => { try { localStorage.setItem('aeqm.flut', JSON.stringify(flut)); } catch (e) { /* só não guarda */ } };
+  function syncFlut() {
+    const ms = st.meas.filter(m => !foraDaSala(m)), on = flut.on && !bigOf() && st.mode !== 'xover', b = $('btnFlut'), el = $('bigSide');
+    b.setAttribute('aria-expanded', flut.on); setText($('flutN'), ms.length ? `${ms.filter(shown).length}/${ms.length}` : ''); document.body.toggleAttribute('data-flut', on);
+    if (!on || flut.x === null || empilhado.matches) { el.style.left = el.style.top = el.style.right = ''; return; }
+    el.style.right = 'auto'; el.style.left = Math.max(4, Math.min(innerWidth - el.offsetWidth - 4, flut.x)) + 'px'; el.style.top = Math.max(4, Math.min(innerHeight - 80, flut.y)) + 'px'; // nunca sai da janela
+  }
+  function showFlut(on) { flut.on = on; flutStore(); syncFlut(); if (lastTop) { renderSide(); sideRead(st.curF ?? null); } }
+  $('btnFlut').onclick = () => showFlut(!flut.on);
+  $('flutX').onclick = () => { showFlut(false); $('btnFlut').focus(); };
+  $('sideAll').onclick = () => $('ovAll').click(); $('sideOne').onclick = () => $('ovNone').click();
+  { const el = $('bigSide'), h = el.querySelector('.sh'); let p = null; // arrastar pelo título
+    h.addEventListener('pointerdown', e => { if (bigOf() || empilhado.matches || e.button || e.target.closest('button')) return; const r = el.getBoundingClientRect(); p = [e.clientX - r.left, e.clientY - r.top]; h.setPointerCapture(e.pointerId); e.preventDefault(); });
+    h.addEventListener('pointermove', e => { if (p) { flut.x = e.clientX - p[0]; flut.y = e.clientY - p[1]; syncFlut(); } });
+    for (const t of ['pointerup', 'pointercancel']) h.addEventListener(t, () => { if (p) { p = null; flutStore(); } });
+    h.addEventListener('dblclick', e => { if (!bigOf() && !e.target.closest('button')) { flut.x = flut.y = null; flutStore(); syncFlut(); } }); }
+  addEventListener('resize', syncFlut);
+  function sideRead(f) { // valor de cada curva no cursor
+    if (!(bigOf() || flut.on) || st.mode === 'xover' || !lastTop) return;
+    const g = f ?? st.lockF ?? null, i = g === null ? 0 : gi(g), s = lastTop.series;
+    for (const d of $('bigList').children) { const b = d.querySelector('b'); if (!b) continue; const k = d.dataset.k, r = s[k] || (st.names || []).find(x => String(x.id) === k)?.v; putText(b, g !== null && r && Number.isFinite(r[i]) ? r[i].toFixed(1).replace('-', '−') : ''); }
+  }
   // Leitura grande: no cursor ou, sem ele, no cursor fixo
   function bigRead(f) {
+    sideRead(f);
     if (!bigOf() || st.mode === 'xover' || !lastTop) return;
     const g = f ?? st.lockF ?? null, i = g === null ? 0 : gi(g), s = lastTop.series, L = st.live, m = activeMeas(), n = (x, d = 1) => (+x.toFixed(d) === 0 ? (0).toFixed(d) : x.toFixed(d)).replace('-', '−'), ok = x => g !== null && Number.isFinite(x);
     const db = L ? L.tf && L.tf[i] : lastTop.m && lastTop.m[i], dv = db - lastTop.target[i], co = L ? L.coh : m && m.coh, tol = num('tTol');
@@ -2009,12 +2116,21 @@ Calculate anyway?`)) return;
     putText($('kP'), ok(ph) ? n(ph, 0) + '°' : '—'); putText($('kC'), ok(co && co[i]) ? n(co[i], 2) : '—');
     const mais = g === null ? ['Hover over a chart to read the values.'] : [lowReads.third, lowReads.bottom].map(r => r ? r(i) : '').filter(t => t && !/^(phase|coherence) /.test(t));
     if (g !== null && f !== null && st.lockF) mais.unshift(lockTxt(f)); putText($('kX'), mais.join('\n'));
-    for (const d of $('bigList').children) { const b = d.querySelector('b'); if (!b) continue; const k = d.dataset.k, r = s[k] || (st.names || []).find(x => String(x.id) === k)?.v; putText(b, r && ok(r[i]) ? n(r[i]) : ''); }
   }
   bigButtons();
   $('btnHelp').onclick = () => showHelp($('helpPop').hidden);
   $('helpClose').onclick = () => { showHelp(false); $('btnHelp').focus(); };
   $('keysOn').addEventListener('change', save);
+  // Sobre: pelo ícone, pelo nome ou pelo fim do Como ler. A versão sai do endereço do script, para não ficar desatualizada.
+  $('aboutV').textContent = ((document.querySelector('script[src^="dsp.js"]') || {}).src || '').match(/v=([\d.]+)|$/)[1] || '';
+  $('btnAbout').onclick = document.querySelector('header h1').onclick = $('helpAbout').onclick = () => { showHelp(false); $('about').showModal(); $('aboutX').focus(); };
+  $('aboutX').onclick = () => $('about').close();
+  $('about').onclick = e => { if (e.target === $('about')) { const r = e.target.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) e.target.close(); } }; // clique fora
+  $('about').addEventListener('keydown', e => e.stopPropagation());
+  $('aboutCopy').onclick = async () => {
+    const a = document.querySelector('#about a'); let ok = true; try { await navigator.clipboard.writeText(a.textContent); } catch { ok = false; getSelection().selectAllChildren(a); }
+    $('aboutCopy').textContent = ok ? 'Copied' : 'Selected: copy with ⌘C or Ctrl+C'; setTimeout(() => { $('aboutCopy').textContent = 'Copy'; }, 2500);
+  };
   const flip = id => { $(id).checked = !$(id).checked; $(id).dispatchEvent(new Event('change', { bubbles: true })); };
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { if (!$('helpPop').hidden) { showHelp(false); $('btnHelp').focus(); } else if ($('toast').classList.contains('on')) closeToast(); else if (st.lockF) { st.lockF = null; placeLock(); } else if (bigOf()) { if (!$('ask').open) setBig(''); } else if (document.body.classList.contains('footopen')) footOpen(false); return; }
@@ -2024,7 +2140,7 @@ Calculate anyway?`)) return;
     if (e.key === ' ' && t.closest && t.closest('button, summary, a, input, [role=dialog]')) return; // espaço continua acionando o controle em foco
     const k = e.key.toLowerCase(), tabs = [...$('lowerTabs').querySelectorAll('button')];
     if (bigOf() && !bigVis().includes('low') && (k === 'q' || /^[1-8]$/.test(k))) toggleChart('low'); // o atalho troca o gráfico de baixo: mostra-o
-    const act = { f: () => setBig(bigOf() ? '' : 'both'), g: () => { setSig('live'); $('btnPink').click(); }, ' ': () => st.live && cap.click(), v: resetLive, l: () => st.audio && delayFinder(), d: () => { flip('dlyTrack'); toast('Delay tracking: ' + (val('dlyTrack') ? 'on' : 'off')); }, ',': () => nudge(-1), '.': () => nudge(1), '+': () => stepLevel(1), '=': () => stepLevel(1), '-': () => stepLevel(-1),
+    const act = { m: () => { if (bigOf()) { big.side = !big.side; bigStore(); } else showFlut(!flut.on); }, f: () => setBig(bigOf() ? '' : 'both'), g: () => { setSig('live'); $('btnPink').click(); }, ' ': () => st.live && cap.click(), v: resetLive, l: () => st.audio && delayFinder(), d: () => { flip('dlyTrack'); toast('Delay tracking: ' + (val('dlyTrack') ? 'on' : 'off')); }, ',': () => nudge(-1), '.': () => nudge(1), '+': () => stepLevel(1), '=': () => stepLevel(1), '-': () => stepLevel(-1),
       c: () => { st.show.coh = !st.show.coh; buildLegend(); drawTop(); }, x: () => { st.show.target = !st.show.target; buildLegend(); drawTop(); }, p: () => { flip('rtaPeak'); toast('Peak hold: ' + (val('rtaPeak') ? 'on' : 'off')); },
       q: () => { if (st.active === null) return; fillFcSelects(); $('cmpRef').value = String(st.active); st.lower = 'cmp'; syncTabs(); drawBottom(); },
       z: () => { const v = st.meas.filter(m => shown(m) || m.id === st.active); if (v.length < 2) return; st.active = v[(v.findIndex(m => m.id === st.active) + 1) % v.length].id; renderList(); redraw(); save(); }, '?': () => showHelp($('helpPop').hidden) }[k]
@@ -2060,10 +2176,11 @@ Calculate anyway?`)) return;
     const pk = sel.map(m => m.q && m.q.peakIn).filter(v => v !== undefined); if (pk.length) q.peakIn = Math.max(...pk);
     const cohs = sel.filter(m => m.coh); const coh = cohs.length ? Float64Array.from(G, (_, i) => Math.min(...cohs.map(m => m.coh[i]))) : undefined;
     const sourceFindings = [];
-    for (const m of sel) for (const f of quality(m).findings) if (['refl', 'jit', 'lat', 'time', 'leak'].includes(f.code)) sourceFindings.push({ ...f, pos: m.name });
+    for (const m of sel) for (const f of quality(m).findings) if (['refl', 'jit', 'lat', 'time', 'leak', 'mute', 'noref'].includes(f.code)) sourceFindings.push({ ...f, pos: m.name });
+    const same = []; for (const m of sel) { const g = same.find(g => D.samePlace(g[0], m, G)); if (g) g.push(m); else same.push([m]); } // posições em que o microfone não saiu do lugar
     const ds = new Set(sel.map(m => m.dspState || 'other'));
     const comEq = sel.every(m => m.eqOn && eqSig(m.eqOn) === eqSig(sel[0].eqOn)) ? sel[0].eqOn : undefined; // todas com o mesmo EQ: a média também
-    addMeasurement({ eqOn: comEq, name: `Average (${sel.length} positions${{ npow: ', levels matched', wdb: ', dB by confidence', db: ', dB' }[tipo] || ''})`, db, source: sel.every(m => m.source === 'demo') ? 'demo' : 'avg', spatialStd, positions: sel.length, posIds: sel.map(m => m.id), dspState: ds.size === 1 ? [...ds][0] : 'mixed', q, coh, sourceFindings,
+    addMeasurement({ eqOn: comEq, name: `Average (${sel.length} positions${{ npow: ', levels matched', wdb: ', dB by confidence', db: ', dB' }[tipo] || ''})`, db, source: sel.every(m => m.source === 'demo') ? 'demo' : 'avg', spatialStd, positions: sel.length, posIds: sel.map(m => m.id), dspState: ds.size === 1 ? [...ds][0] : 'mixed', q, coh, sourceFindings, same: same.filter(g => g.length > 1).map(g => g.map(m => m.name)),
       device: sel[0].device || '', fs: sel[0].fs });
     if (fora) toast(`Average of ${sel.length} positions. ${fora === 1 ? 'The previously checked average was' : `The ${fora} previously checked averages were`} left out.`);
   };
@@ -2126,7 +2243,7 @@ Calculate anyway?`)) return;
   ['maxF', 'maxCut', 'maxBoost'].forEach(id => $(id).addEventListener('change', () => { applyProc(); save(); }));
 
   // ---------------- API para o módulo de crossover (xover.js) ----------------
-  window.AEQ = { titleW, syncBig, ink, isLight, ic, FONT, chartTitle, menos, curProc: () => curProc(), ask, firPanel, st, D, G, $, val, num, toast, setStatus, sleep, download, fmtHz, COLORS, C, PAD, setupCanvas, freqAxes, curve,
+  window.AEQ = { titleW, syncBig, ink, isLight, ic, FONT, chartTitle, menos, curProc: () => curProc(), ask, firPanel, st, D, G, $, val, num, toast, setStatus, nameNew, sleep, download, fmtHz, COLORS, C, PAD, setupCanvas, freqAxes, curve,
     targetOpts, computeTarget, quality, checkLevels, renderLevels, measDb, addMeasurement, recordSweeps, processSweep, redraw, renderList, save, draftOk, simulate: { applyBq, fftConv },
     get audio() { return st.audio; }, activeMeas };
   function setMode(mode) {
@@ -2228,12 +2345,22 @@ Calculate anyway?`)) return;
       const s = d.querySelector('.stepsum'); s.textContent = sum; s.className = 'stepsum' + (state === 'warn' ? ' warn' : '');
       d.querySelector('summary').setAttribute('aria-label', `${d.querySelector('.stepttl b').textContent}: ${state ? STATE_TXT[state] + '. ' : ''}${sum}`);
     });
-    // passo concluído: abre o próximo que falta (e o do cálculo das vias, que mostra o resultado). Não fecha nenhum, para a tela não pular.
-    if (concluiu >= 0) {
-      if (passos[concluiu].dataset.step === 'calc') passos[concluiu].open = true;
-      const prox = estados.findIndex((s, k) => k > concluiu && (s === 'todo' || s === 'warn')); if (prox >= 0) passos[prox].open = true;
-    }
+    // Ao terminar o equipamento ou a medição das vias, segue para o passo seguinte. Nos outros a pessoa costuma continuar no mesmo passo
+    // (mais posições, ajuste dos filtros, resultado do cálculo): ali só muda quando ela clica.
+    const d = passos[concluiu]; if (d && d.open && ['equip', 'vias'].includes(d.dataset.step) && passos[concluiu + 1]) abrePasso(passos[concluiu + 1]);
   }
+  // Um passo aberto por vez: abrir um recolhe os outros
+  function abrePasso(d) {
+    if (d.open) return;
+    const P = $('passos'), R = getComputedStyle(P).overflowY === 'visible' ? document.scrollingElement : P, topo = () => d.getBoundingClientRect().top, y = topo(), foco = document.activeElement;
+    const outros = [...$('steps').querySelectorAll('.step[open]')], perde = outros.some(x => x.querySelector('.stepbody').contains(foco));
+    outros.forEach(x => { x.open = false; }); d.open = true;
+    R.scrollTop += topo() - y; // o título clicado não sai do lugar quando os de cima encolhem
+    const r = d.getBoundingClientRect(), t0 = R === P ? P.getBoundingClientRect().top : 0, t1 = t0 + R.clientHeight;
+    if (r.top < t0 || r.bottom > t1) R.scrollTop += r.top - t0; // não cabe: começa pelo título
+    if (perde) d.querySelector('summary').focus({ preventScroll: true });
+  }
+  $('steps').addEventListener('click', e => { const h = e.target.closest('.stephead'); if (!h || h.parentNode.open) return; e.preventDefault(); abrePasso(h.parentNode); });
   function stepsKick() { if (stepsKick.f) stepsKick.f(); } // chamado por save(), que pode rodar antes desta parte existir
   let stepsAgendado = false;
   const stepsAgenda = () => { if (!stepsAgendado) { stepsAgendado = true; requestAnimationFrame(() => { stepsAgendado = false; updateSteps(); }); } };
@@ -2242,7 +2369,7 @@ Calculate anyway?`)) return;
   document.addEventListener('aeq-proc', stepsAgenda);
   // gráfico vazio: leva ao passo certo (sem áudio ativo, primeiro o passo 1)
   function openStep(id, secId, focusId) {
-    const d = $('steps').querySelector(`.step[data-step="${id}"]`); if (d) d.open = true;
+    const d = $('steps').querySelector(`.step[data-step="${id}"]`); if (d) abrePasso(d);
     if (secId) $(secId).open = true;
     const el = focusId && $(focusId); if (el) { el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); setTimeout(() => el.focus(), 250); }
   }
