@@ -3,10 +3,14 @@
   'use strict';
   const D = window.DSP, G = D.GRID, $ = id => document.getElementById(id);
   // Cores dos gráficos (DESIGN.md): reservadas para dados. Não usam o azul de ação, o verde de "previsto" nem o âmbar do EQ.
-  const COLORS = ['#ff6b8b', '#7aa7ff', '#c792ea', '#5fd3c6', '#f0a6ca', '#b8c4ff', '#e8a87c', '#9ad1ff'];
+  // Cada cor tem o seu par no tema claro. Os 12 pares foram escolhidos por cálculo (OKLab): o mais longe possível uns dos outros
+  // e das cores de C, nos dois temas. A ordem alterna os matizes, para as primeiras medições nunca saírem parecidas.
+  const PAR_CLARO = { '#3385ff': '#1d70ed', '#ff4733': '#c21300', '#ff33ff': '#da0bda', '#33ffff': '#009999', '#ff9466': '#a65430', '#c266ff': '#991ded', '#fc9cc2': '#ed1d70', '#af9cfc': '#461ded', '#33c2ff': '#006b99', '#ff66d1': '#a63083', '#e99cfc': '#8e30a6', '#33ff33': '#009900' };
+  const COLORS = Object.keys(PAR_CLARO);
+  const CORES_ANTES = ['#ff6b8b', '#7aa7ff', '#c792ea', '#5fd3c6', '#f0a6ca', '#b8c4ff', '#e8a87c', '#9ad1ff']; // automáticas até a 1.44: parecidas demais sem o traço
   const C = { target: '#e6e9ef', eq: '#f5c451', pred: '#4cc38a', coh: '#b9e03a', grid: '#262b35', gridMajor: '#343b48', gridMinor: '#1f242c', axis: '#9aa3b2', bg: '#16181d' };
-  // Além da cor, cada medição que não é a ativa tem um traço (WCAG 1.4.1). A ativa é sempre contínua e mais grossa.
-  const DASH = [[9, 3], [2, 3], [14, 3, 2, 3], [5, 2]], dashOf = m => { m.dk ??= st.meas.filter(x => x.dk !== undefined).length % DASH.length; return m.id === st.active ? null : DASH[m.dk]; }; // m.dk fica gravado: o traço não muda se outra medição for excluída
+  // Toda medição é uma linha contínua. A ativa é mais grossa e fica por cima; tracejado é só do que não foi medido (alvo, prevista, limites).
+  const LINHA = { ativa: 3, outra: 1.8 };
   const FONT = '"Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
   // Tema claro/escuro. Os gráficos são desenhados com as cores do tema escuro; no claro, ink() traduz cada cor:
   // cinzas têm a luminosidade invertida (fundo escuro → branco, texto claro → escuro) e cores de dados escurecem até L 42%,
@@ -16,6 +20,7 @@
   function ink(c) {
     if (!isLight() || typeof c !== 'string' || c[0] !== '#') return c;
     let r = inkCache.get(c); if (r) return r;
+    const par = PAR_CLARO[c.slice(0, 7).toLowerCase()]; if (par) { r = par + c.slice(7); inkCache.set(c, r); return r; }
     let h = c.slice(1); if (h.length <= 4) h = [...h].map(x => x + x).join('');
     const rgb = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255), a = h.length === 8 ? h.slice(6) : '';
     const mx = Math.max(...rgb), mn = Math.min(...rgb), L = (mx + mn) / 2, d = mx - mn, S = d ? d / (1 - Math.abs(2 * L - 1)) : 0;
@@ -56,7 +61,9 @@
     lower: 'ph', y: null, fileMode: null,
     audio: null, live: null, busy: false,
   };
-  let nextColor = 0;
+  // Cor da próxima medição: a menos usada da paleta, para duas curvas só repetirem a cor depois da 12ª
+  const corLivre = ms => { const usos = c => ms.filter(m => m.color === c).length; return COLORS.reduce((a, c) => usos(c) < usos(a) ? c : a); };
+  function novasCores(ms) { for (const m of ms) if (CORES_ANTES.includes(m.color)) m.color = corLivre(ms); return ms; } // projetos antigos; cor escolhida pelo usuário fica
   const PRED_DASH = [18, 5]; // traço longo da curva prevista: ao lado da medição (contínua), a cor não basta (WCAG 1.4.1)
 
   // ---------------- Medição ativa de cada modo ----------------
@@ -93,7 +100,7 @@
       const typed = (k, v) => (v instanceof Float64Array || v instanceof Uint8Array) ? Array.from(v, x => Number.isFinite(x) ? +x.toPrecision(5) : 0) : v;
       localStorage.setItem('aeqm.data', JSON.stringify({ activeBy: allActive(),
         meas: st.meas.map(m => ({ ...m, db: Array.from(m.db, v => +v.toFixed(3)), ir: undefined })),
-        active: st.active, cal: st.cal, corr: st.corr, house: st.house, filters: st.filters, range: st.range, eqBasis: st.eqBasis, eqFor: st.eqFor, projectName: st.projectName, nextColor }, typed));
+        active: st.active, cal: st.cal, corr: st.corr, house: st.house, filters: st.filters, range: st.range, eqBasis: st.eqBasis, eqFor: st.eqFor, projectName: st.projectName }, typed));
       draftOk('app', true);
     } catch (e) { console.warn('draft not stored', e); draftOk('app', false); }
   }
@@ -134,7 +141,7 @@
       for (const [k, v] of Object.entries(s)) { const e = $(k); if (!e) continue; if (e.type === 'checkbox') e.checked = v; else e.value = v; }
       const d = JSON.parse(localStorage.getItem('aeqm.data') || 'null');
       if (!('envSel' in s) && s.smEq === 'var' && !(d && d.meas && d.meas.length)) $('smEq').value = 'mid'; // sem trabalho em andamento: passa para o padrão novo
-      if (d) { st.meas = d.meas.map(m => ({ ...m, db: Float64Array.from(m.db) })); st.active = d.active; st.cal = d.cal; st.corr = d.corr || null; st.house = d.house; st.range = d.range || null; st.filters = d.filters || []; st.eqBasis = d.eqBasis; st.eqFor = d.eqFor; st.projectName = d.projectName || ''; nextColor = d.nextColor || 0; st.activeBy = readActive(d); st.active = pickActive('room', st.activeBy.room); }
+      if (d) { st.meas = novasCores(d.meas.map(m => ({ ...m, db: Float64Array.from(m.db) }))); st.active = d.active; st.cal = d.cal; st.corr = d.corr || null; st.house = d.house; st.range = d.range || null; st.filters = d.filters || []; st.eqBasis = d.eqBasis; st.eqFor = d.eqFor; st.projectName = d.projectName || ''; st.activeBy = readActive(d); st.active = pickActive('room', st.activeBy.room); }
     } catch (e) { /* ignora */ }
   }
 
@@ -342,7 +349,7 @@
     return { X, Y };
   }
   function curve(ctx, X, Y, data, color, width = 1.5, dash = null, fLo = 20, fHi = 20000) {
-    ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = width; if (dash) ctx.setLineDash(dash);
+    ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = 'round'; if (dash) ctx.setLineDash(dash);
     ctx.beginPath(); let started = false;
     for (let i = 0; i < G.length; i++) {
       const f = G[i]; if (f < fLo || f > fHi || !isFinite(data[i])) continue;
@@ -389,14 +396,14 @@
     if (st.show.coh && cohTop) {
       const hq = (h - PAD.t - PAD.b) / 4, Yc = v => PAD.t + (1 - v) * hq, bl = num('cohBlank');
       ctx.strokeStyle = C.gridMajor; ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(PAD.l, Yc(0)); ctx.lineTo(w - PAD.r, Yc(0)); ctx.stroke(); ctx.setLineDash([]);
-      curve(ctx, X, Yc, cohTop, C.coh + 'cc', 1.4, [2, 2]); if (bl > 0) { ctx.strokeStyle = C.coh + '66'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(PAD.l, Yc(bl)); ctx.lineTo(w - PAD.r, Yc(bl)); ctx.stroke(); ctx.setLineDash([]); }
+      curve(ctx, X, Yc, cohTop, C.coh + 'cc', 1.4); if (bl > 0) { ctx.strokeStyle = C.coh + '66'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(PAD.l, Yc(bl)); ctx.lineTo(w - PAD.r, Yc(bl)); ctx.stroke(); ctx.setLineDash([]); }
     }
     series.o = [];
     if (st.show.meas) for (const mm of st.meas) if (shown(mm) && mm.id !== st.active) {
-      const off = ovOff(mm, m), v = D.smooth(measDb(mm), sv, G).map(x => x + off); series.o.push({ id: mm.id, name: mm.name, color: mm.color, v, off, dash: dashOf(mm) }); curve(ctx, X, Y, blank(v, mm.coh), mm.color + 'cc', 1.5, dashOf(mm));
+      const off = ovOff(mm, m), v = D.smooth(measDb(mm), sv, G).map(x => x + off); series.o.push({ id: mm.id, name: mm.name, color: mm.color, v, off }); curve(ctx, X, Y, blank(v, mm.coh), mm.color, LINHA.outra);
     }
     const mSm = m ? D.smooth(measDb(m), sv, G).map(v => v + manOff(m)) : null;
-    if (naTela(m) && st.show.meas) { series.m = mSm; curve(ctx, X, Y, blank(mSm, m.coh), m.color, 2.4); }
+    if (naTela(m) && st.show.meas) { series.m = mSm; curve(ctx, X, Y, blank(mSm, m.coh), m.color, LINHA.ativa); }
     const al = cohCheck(); // faixa âmbar no pé do gráfico onde a coerência está abaixo do limite
     if (al) { ctx.fillStyle = '#f5a524'; for (let i = 0; i < G.length - 1; i++) if (al.bad[i]) ctx.fillRect(X(G[i]), h - PAD.b - 4, X(G[i + 1]) - X(G[i]) + 0.5, 4); }
     if (st.show.target) { series.t = target; curve(ctx, X, Y, target, C.target, 1.5, [6, 4]); }
@@ -429,8 +436,8 @@
     const el = $('ovList'), s = lastTop.series, rows = [...(s.m ? [{ id: m.id, name: m.name, color: m.color, v: s.m, off: manOff(m), on: true }] : []), ...s.o];
     st.names = rows; el.hidden = !val('ovNames') || rows.length < 2; if (el.hidden) return;
     const nMax = Math.max(2, Math.min(12, Math.floor((lastTop.h - 150) / 18))); // cabe abaixo da legenda
-    const key = JSON.stringify([nMax, isLight(), rows.map(r => [r.name, r.color, r.off.toFixed(1), r.dash])]); if (el.dataset.key === key) return; el.dataset.key = key;
-    el.replaceChildren(...rows.slice(0, nMax).map(r => { const d = document.createElement('div'), i = document.createElement('i'), n = document.createElement('span'), v = document.createElement('b'); i.innerHTML = `<svg width="30" height="4" aria-hidden="true"><path d="M0 2H30" stroke="${ink(r.color)}" stroke-width="${r.on ? 3 : 2}" stroke-dasharray="${(r.dash || []).join(' ')}"/></svg>`; n.textContent = r.name + (Math.abs(r.off) >= 0.05 ? ` (${r.off > 0 ? '+' : '−'}${Math.abs(r.off).toFixed(1)} dB)` : ''); if (r.on) d.className = 'on'; d.append(i, n, v); return d; }));
+    const key = JSON.stringify([nMax, isLight(), rows.map(r => [r.name, r.color, r.off.toFixed(1)])]); if (el.dataset.key === key) return; el.dataset.key = key;
+    el.replaceChildren(...rows.slice(0, nMax).map(r => { const d = document.createElement('div'), i = document.createElement('i'), n = document.createElement('span'), v = document.createElement('b'); i.innerHTML = `<svg width="30" height="4" aria-hidden="true"><path d="M0 2H30" stroke="${ink(r.color)}" stroke-width="${r.on ? 4 : 2.5}"/></svg>`; n.textContent = r.name + (Math.abs(r.off) >= 0.05 ? ` (${r.off > 0 ? '+' : '−'}${Math.abs(r.off).toFixed(1)} dB)` : ''); if (r.on) d.className = 'on'; d.append(i, n, v); return d; }));
     if (rows.length > nMax) { const d = document.createElement('div'); d.textContent = `and ${rows.length - nMax} more`; el.append(d); }
   }
   // Aviso de coerência baixa: no tempo real (revisto a cada 2 s, para não piscar) e na medição ativa que tenha coerência
@@ -460,9 +467,9 @@
       const s = D.smoothCx(cx.re, cx.im, sv, G); let mx = -1e9; G.forEach((f, i) => { if (f >= 20 && f <= 20000) mx = Math.max(mx, db[i]); });
       const v = mode === 'gd' ? D.groupDelay(s, 6, G) : D.unwrapPhase(s, F0, G); return v.map((x, i) => db[i] < mx - 40 || (coh && coh[i] < Math.max(bl, 0)) ? NaN : x);
     };
-    for (const mm of st.meas) { if (!shown(mm) || mm === m) continue; const p = phaseOf(mm); if (p) rows.push([mm.name, calc(p, D.cxDb(p.re, p.im), mm.coh), mm.color + 'aa', 1.2, dashOf(mm)]); }
+    for (const mm of st.meas) { if (!shown(mm) || mm === m) continue; const p = phaseOf(mm); if (p) rows.push([mm.name, calc(p, D.cxDb(p.re, p.im), mm.coh), mm.color, 1.5]); }
     const p = phaseOf(naTela(m));
-    if (p) { const db = D.cxDb(p.re, p.im); rows.push([m.name, calc(p, db, m.coh), m.color, 1.8]);
+    if (p) { const db = D.cxDb(p.re, p.im); rows.push([m.name, calc(p, db, m.coh), m.color, 2.6]);
       if (eqOn && st.show.pred) { const f = D.sectionsCx(st.filters.filter(x => x.enabled !== false).map(x => D.bq(x, FS)), FS, G);
         rows.push(['predicted', calc({ re: p.re.map((r, i) => r * f.re[i] - p.im[i] * f.im[i]), im: p.re.map((r, i) => r * f.im[i] + p.im[i] * f.re[i]) }, db, m.coh), C.pred, 1.4, PRED_DASH]); } }
     if (st.live && st.live.phRaw) rows.push(['real time', calc(st.live.phRaw, st.live.tf, st.live.coh), '#ffffff', 1.8]);
@@ -499,10 +506,10 @@
     };
     const sm = cx => sv ? D.smoothCx(cx.re, cx.im, sv, G) : cx;
     let drawn = 0;
-    for (const mm of st.meas) { if (!shown(mm) || mm === m) continue; const p = phaseOf(mm); if (!p) continue; plot(sm(p), D.cxDb(p.re, p.im), mm.color + 'aa', 1.2, dashOf(mm), null, mm.coh); drawn++; }
+    for (const mm of st.meas) { if (!shown(mm) || mm === m) continue; const p = phaseOf(mm); if (!p) continue; plot(sm(p), D.cxDb(p.re, p.im), mm.color, 1.5, null, null, mm.coh); drawn++; }
     const p = phaseOf(naTela(m));
     if (p) {
-      const s = sm(p); plot(s, D.cxDb(p.re, p.im), m.color, 1.8, null, null, m.coh); drawn++;
+      const s = sm(p); plot(s, D.cxDb(p.re, p.im), m.color, 2.6, null, null, m.coh); drawn++;
       lowRead = i => `phase ${menos(Math.round(Math.atan2(s.im[i], s.re[i]) * 180 / Math.PI))}°`;
       if (eqOn && st.show.pred) { // fase prevista com o EQ: soma a fase dos filtros (biquads) à fase medida
         const F = D.sectionsCx(st.filters.filter(f => f.enabled !== false).map(f => D.bq(f, +val('eqFs'))), +val('eqFs'), G);
@@ -557,7 +564,7 @@
         const ir = irData(x, iv, band), fs = x.fs, L = x.irLeft, off = x.delayMs; let pk = isDb ? 1 : 1e-30; if (!isDb) for (const v of ir) pk = Math.max(pk, Math.abs(v));
         const i0 = Math.max(0, Math.floor(L + (t0 - off) * fs / 1000)), i1 = Math.min(ir.length, Math.ceil(L + (t1 - off) * fs / 1000));
         const step = Math.max(1, Math.floor((i1 - i0) / (w * 2)));
-        ctx.strokeStyle = x.color + (x === ref ? '' : 'aa'); ctx.lineWidth = x === ref ? 1.5 : 1; ctx.beginPath(); let first = true;
+        ctx.strokeStyle = x.color; ctx.lineWidth = x === ref ? 2 : 1.2; ctx.beginPath(); let first = true;
         for (let i = i0; i < i1; i += step) { let a = isDb ? -999 : 0; for (let k = i; k < Math.min(i1, i + step); k++) if (isDb ? ir[k] > a : Math.abs(ir[k]) > Math.abs(a)) a = ir[k];
           const px = X(off + (i - L) / fs * 1000), py = Y(a / pk); first ? ctx.moveTo(px, py) : ctx.lineTo(px, py); first = false; }
         ctx.stroke();
@@ -577,8 +584,8 @@
       const sorted = [...list].sort((p, q) => p.delayMs - q.delayMs); let lastX = -1e9, row = 0;
       for (const x of sorted) {
         const px = X(x.delayMs); row = px - lastX < 150 ? row + 1 : 0; lastX = px;
-        ctx.strokeStyle = x.color; ctx.lineWidth = x === ref ? 2 : 1.2; ctx.setLineDash(x === ref ? [] : [5, 3]);
-        ctx.beginPath(); ctx.moveTo(px, 46 + row * 14); ctx.lineTo(px, h - 20); ctx.stroke(); ctx.setLineDash([]);
+        ctx.strokeStyle = x.color; ctx.lineWidth = x === ref ? 2.4 : 1.2;
+        ctx.beginPath(); ctx.moveTo(px, 46 + row * 14); ctx.lineTo(px, h - 20); ctx.stroke();
         const d = x.delayMs - ref.delayMs, lab = x === ref ? `${x.delayMs.toFixed(2)} ms (active)` : `${x.delayMs.toFixed(2)} ms · ${d >= 0 ? '+' : ''}${d.toFixed(2)} ms (${(d * 34.3).toFixed(1)} cm)`;
         ctx.font = (x === ref ? 'bold ' : '') + '11px ' + FONT; const tw = ctx.measureText(lab).width + 8;
         const lx = Math.min(w - PAD.r - tw, px + 3); ctx.fillStyle = '#16181de6'; ctx.fillRect(lx, 46 + row * 14 - 10, tw, 13);
@@ -629,9 +636,9 @@
     if (view === 'coh') {
       const { X, Y } = freqAxes(ctx, w, h, 0, 1, 0.25, v => v.toFixed(2), '');
       const co = st.live && st.live.coh ? st.live.coh : naTela(m) && m.coh;
-      let others = 0; for (const x of st.meas) if (shown(x) && x.coh && x.coh !== co) { curve(ctx, X, Y, x.coh, x.color + 'bb', 1.2, dashOf(x)); others++; }
+      let others = 0; for (const x of st.meas) if (shown(x) && x.coh && x.coh !== co) { curve(ctx, X, Y, x.coh, x.color, 1.5); others++; }
       { const y = Y(cohThr()); ctx.strokeStyle = '#f5a524'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(w - PAD.r, y); ctx.stroke(); ctx.setLineDash([]); }
-      if (co) { curve(ctx, X, Y, co, st.live || !others ? C.coh : m.color, 1.8); lowRead = i => `coherence ${co[i].toFixed(2)}`; }
+      if (co) { curve(ctx, X, Y, co, st.live || !others ? C.coh : m.color, 2.4); lowRead = i => `coherence ${co[i].toFixed(2)}`; }
       else if (!others) { ctx.fillStyle = C.axis; ctx.textAlign = 'center'; ctx.fillText('Coherence (0–1): appears in real time, in curves captured from it and in those imported from Smaart.', w / 2, h / 2); }
       return;
     }
@@ -657,13 +664,13 @@
     const ref = st.meas.find(x => String(x.id) === $('cmpRef').value), sv = smoothArg(val('smView')), rows = [];
     if (ref) {
       const sm = x => D.smooth(measDb(x), sv, G).map(v => v + manOff(x)), base = sm(ref), [a, b] = val('tType') === 'sub' ? [gi(30), gi(120)] : [gi(200), gi(8000)];
-      const add = (name, db, coh, color, lw, dash) => { let off = 0; if (val('cmpNorm')) { for (let i = a; i <= b; i++) off += db[i] - base[i]; off /= b - a + 1; } rows.push([name, blank(db.map((v, i) => v - base[i] - off), coh), color, lw, off, dash]); };
-      for (const x of st.meas) if (x !== ref && (shown(x) || x === naTela(m))) add(x.name, sm(x), x.coh, x.color, x === m ? 2 : 1.2, dashOf(x));
+      const add = (name, db, coh, color, lw) => { let off = 0; if (val('cmpNorm')) { for (let i = a; i <= b; i++) off += db[i] - base[i]; off /= b - a + 1; } rows.push([name, blank(db.map((v, i) => v - base[i] - off), coh), color, lw, off]); };
+      for (const x of st.meas) if (x !== ref && (shown(x) || x === naTela(m))) add(x.name, sm(x), x.coh, x.color, x === m ? 2.6 : 1.5);
       if (st.live && st.live.tf) add('real time', st.live.tf, st.live.coh, '#ffffff', 2);
     }
     const { X, Y } = freqAxes(ctx, w, h, -18, 18, 6, v => (v > 0 ? '+' : '') + menos(v));
     ctx.strokeStyle = C.target; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(PAD.l, Y(0)); ctx.lineTo(w - PAD.r, Y(0)); ctx.stroke(); ctx.setLineDash([]);
-    ctx.save(); ctx.beginPath(); ctx.rect(PAD.l, PAD.t, w - PAD.l - PAD.r, h - PAD.t - PAD.b); ctx.clip(); for (const [, v, c, lw, , dash] of rows) curve(ctx, X, Y, v, c, lw, dash || null); ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.rect(PAD.l, PAD.t, w - PAD.l - PAD.r, h - PAD.t - PAD.b); ctx.clip(); for (const [, v, c, lw] of rows) curve(ctx, X, Y, v, c, lw); ctx.restore();
     ctx.font = '11px ' + FONT; ctx.textAlign = 'left'; ctx.fillStyle = C.axis;
     if (ref) chartTitle(ctx, `Difference from "${ref.name}" (zero line)`, PAD.l + 4, 16);
     if (!rows.length) { ctx.textAlign = 'center'; ctx.fillStyle = C.axis; ctx.fillText(ref ? 'Check another measurement in the list or turn on real time to compare.' : 'Choose the reference measurement in the corner of this chart (or press Q to use the active one).', w / 2, h / 2); }
@@ -698,13 +705,14 @@
     el.hidden = !(nulo || fraca || faixa);
   }
   function buildLegend() {
-    const m = activeMeas(), items = [['meas', 'Measurement', m ? m.color : COLORS[0]], ['target', 'Target', C.target, 'dash'], ['eq', 'EQ', C.eq], ['pred', 'Predicted', C.pred, 'dashl'], ['coh', 'Coherence', C.coh, 'dot']];
+    const m = activeMeas(), items = [['meas', 'Measurement', m ? m.color : COLORS[0]], ['target', 'Target', C.target, 'dash'], ['eq', 'EQ', C.eq], ['pred', 'Predicted', C.pred, 'dashl'], ['coh', 'Coherence', C.coh]];
     $('legend').innerHTML = items.map(([k, n, c, dash]) => `<label><input type="checkbox" data-k="${k}" ${st.show[k] ? 'checked' : ''}><i class="${dash || ''}" style="--c:${ink(c)}"></i>${n}</label>`).join('');
     $('legend').querySelectorAll('input').forEach(i => i.onchange = () => { st.show[i.dataset.k] = i.checked; drawTop(); });
   }
   // Cursor: a mesma frequência nos dois gráficos. Ctrl+clique fixa um segundo cursor e a leitura mostra a diferença.
   const NOTAS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   const nota = f => { const n = Math.round(12 * Math.log2(f / 440)) + 69; return NOTAS[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1); };
+  const ondaDe = f => { const l = 343 / f; return l >= 1 ? l.toFixed(1) + ' m' : (l * 100).toFixed(l < 0.1 ? 1 : 0) + ' cm'; };
   const cursF = e => { const r = e.target.getBoundingClientRect(), f = 20 * Math.pow(1000, (e.clientX - r.left - PAD.l) / (r.width - PAD.l - PAD.r)); return f >= 20 && f <= 20000 ? f : null; };
   const xOf = (f, w) => PAD.l + Math.log(f / 20) / Math.log(1000) * (w - PAD.l - PAD.r);
   const freqOn = id => id === 'top' || viewOf(id) !== 'ir';
@@ -715,7 +723,7 @@
     const nm = $('ovList'); if (!nm.hidden && st.names) st.names.forEach((r, k) => { const b = nm.children[k] && nm.children[k].querySelector('b'); if (b) b.textContent = f === null || !isFinite(r.v[gi(f)]) ? '' : r.v[gi(f)].toFixed(1).replace('-', '−'); });
     if (!lastTop || f === null) { putText($('readout'), ''); return; }
     const i = gi(f), s = lastTop.series, v = x => x.toFixed(1), names = [['m', 'measurement'], ['t', 'target'], ['p', 'predicted'], ['l', 'real time']].filter(([k]) => s[k] && isFinite(s[k][i]));
-    const lam = 343 / f, lin = [`${fmtHz(f)} Hz · ${nota(f)} · wavelength ${lam >= 1 ? v(lam) + ' m' : (lam * 100).toFixed(lam < 0.1 ? 1 : 0) + ' cm'}`, names.map(([k, n]) => `${n} ${v(s[k][i])}`).join('  ·  ') + (names.length ? ' dB' : '')];
+    const lin = [`${fmtHz(f)} Hz · ${nota(f)} · wavelength ${ondaDe(f)}`, names.map(([k, n]) => `${n} ${v(s[k][i])}`).join('  ·  ') + (names.length ? ' dB' : '')];
     for (const r of [lowReads.third, lowReads.bottom]) if (r) lin.push(r(i));
     if (st.lockF) lin.push(lockTxt(f));
     putText($('readout'), lin.filter(Boolean).join('\n'));
@@ -857,7 +865,7 @@
     return d;
   }
   function addMeasurement(m) {
-    m.id = Date.now() + Math.random(); m.date = m.date || new Date().toISOString(); m.color = m.color || COLORS[nextColor++ % COLORS.length]; m.visible = true;
+    m.id = Date.now() + Math.random(); m.date = m.date || new Date().toISOString(); m.color = m.color || corLivre(st.meas); m.visible = true;
     st.meas.push(m);
     if (isXo(m) && modeKey() === 'room') st.activeBy.xover = m.id; else { st.active = m.id; st.y = null; } // trocou de modo durante a medição da via
     renderList(); redraw(); save();
@@ -2060,11 +2068,11 @@ Calculate anyway?`)) return;
     syncFlut(); if (!(bigOf() || flut.on) || st.mode === 'xover' || !lastTop) return;
     const s = lastTop.series, el = $('bigList'), ms = st.meas.filter(m => !foraDaSala(m) || m.id === st.active);
     const fx = [['t', 'Target', C.target, [6, 4]], ['p', 'Predicted', C.pred, PRED_DASH], ['l', 'Real time', '#ffffff', null]].filter(r => s[r[0]]);
-    const key = JSON.stringify([isLight(), st.active, ms.map(m => [m.id, rowName(m), m.color, shown(m), dashOf(m), notaDe(m)]), fx.map(r => r[0])]); if (el.dataset.key === key) return; el.dataset.key = key;
+    const key = JSON.stringify([isLight(), st.active, ms.map(m => [m.id, rowName(m), m.color, shown(m), notaDe(m)]), fx.map(r => r[0])]); if (el.dataset.key === key) return; el.dataset.key = key;
     const a = document.activeElement, foco = el.contains(a) && a.closest('.br') && [a.closest('.br').dataset.k, a.className ? '.' + a.className : a.tagName];
-    const linha = (k, nome, cor, dash, on) => { const d = document.createElement('div'); d.className = 'br' + (on ? ' on' : ''); d.dataset.k = k; d.innerHTML = `<svg width="22" height="4" aria-hidden="true"><path d="M0 2H22" stroke="${ink(cor)}" stroke-width="${on ? 3 : 2}" stroke-dasharray="${(dash || []).join(' ')}"/></svg><span class="bn fx"></span><b></b>`; d.querySelector('.bn').textContent = nome; return d; };
+    const linha = (k, nome, cor, dash, on) => { const d = document.createElement('div'); d.className = 'br' + (on ? ' on' : ''); d.dataset.k = k; d.innerHTML = `<svg width="22" height="4" aria-hidden="true"><path d="M0 2H22" stroke="${ink(cor)}" stroke-width="${on ? 4 : 2.5}" stroke-dasharray="${(dash || []).join(' ')}"/></svg><span class="bn fx"></span><b></b>`; d.querySelector('.bn').textContent = nome; return d; };
     el.replaceChildren(...ms.map(m => {
-      const on = m.id === st.active, d = linha(m.id, '', m.color, dashOf(m), on), cb = document.createElement('input'), b = document.createElement('button'), clica = q => { const x = $('mList').querySelector(`[data-mid="${m.id}"] [data-a="${q}"]`); if (x) x.click(); };
+      const on = m.id === st.active, d = linha(m.id, '', m.color, null, on), cb = document.createElement('input'), b = document.createElement('button'), clica = q => { const x = $('mList').querySelector(`[data-mid="${m.id}"] [data-a="${q}"]`); if (x) x.click(); };
       cb.type = 'checkbox'; cb.checked = shown(m); cb.disabled = foraDaSala(m); cb.setAttribute('aria-label', `Show "${m.name}" and include it in the average`); cb.title = 'show / include in the average'; cb.onchange = () => clica('ver');
       b.type = 'button'; b.className = 'bn'; b.textContent = rowName(m); b.setAttribute('aria-pressed', on); b.title = on ? 'Active measurement' : 'Make active'; b.onclick = () => clica('ativa');
       d.prepend(cb); d.querySelector('.bn').replaceWith(b);
@@ -2099,10 +2107,10 @@ Calculate anyway?`)) return;
     const g = f ?? st.lockF ?? null, i = g === null ? 0 : gi(g), s = lastTop.series;
     for (const d of $('bigList').children) { const b = d.querySelector('b'); if (!b) continue; const k = d.dataset.k, r = s[k] || (st.names || []).find(x => String(x.id) === k)?.v; putText(b, g !== null && r && Number.isFinite(r[i]) ? r[i].toFixed(1).replace('-', '−') : ''); }
   }
-  // Leitura grande: no cursor ou, sem ele, no cursor fixo
+  // Leitura grande, no tamanho normal e na ampliação: no cursor ou, sem ele, no cursor fixo
   function bigRead(f) {
     sideRead(f);
-    if (!bigOf() || st.mode === 'xover' || !lastTop) return;
+    if (st.mode === 'xover' || !lastTop) return;
     const g = f ?? st.lockF ?? null, i = g === null ? 0 : gi(g), s = lastTop.series, L = st.live, m = activeMeas(), n = (x, d = 1) => (+x.toFixed(d) === 0 ? (0).toFixed(d) : x.toFixed(d)).replace('-', '−'), ok = x => g !== null && Number.isFinite(x);
     const db = L ? L.tf && L.tf[i] : lastTop.m && lastTop.m[i], dv = db - lastTop.target[i], co = L ? L.coh : m && m.coh, tol = num('tTol');
     if (lastTop.ph === undefined && g !== null) { // calculada uma vez por desenho
@@ -2111,11 +2119,12 @@ Calculate anyway?`)) return;
     }
     const P = lastTop.ph, ph = P && P.mag[i] >= P.mx - 40 && !(co && co[i] < num('cohBlank')) ? Math.atan2(P.cx.im[i], P.cx.re[i]) * 180 / Math.PI : NaN;
     const hz = g === null ? '—' : g < 1000 ? `${g < 100 ? n(g) : Math.round(g)} Hz` : `${n(g / 1000, 2)} kHz`;
-    putText($('kF'), hz); putText($('kFl'), g === null ? 'frequency' : `${nota(g)}${f === null ? ' · cursor locked' : ''}`); putText($('kMl'), L ? 'real time' : 'measurement');
+    putText($('kF'), hz); putText($('kFl'), g === null ? 'frequency' : `${nota(g)} · ${f === null ? 'locked cursor' : ondaDe(g)}`); putText($('kMl'), L ? 'real time' : m ? m.name : 'measurement'); $('kM').style.color = L || !m ? '' : ink(m.color); // o número tem a cor da curva
     putText($('kM'), ok(db) ? n(db) + ' dB' : '—'); putText($('kD'), ok(dv) ? (dv > 0.05 ? '+' : '') + n(dv) + ' dB' : '—'); $('kD').classList.toggle('far', ok(dv) && tol > 0 && Math.abs(dv) > tol);
     putText($('kP'), ok(ph) ? n(ph, 0) + '°' : '—'); putText($('kC'), ok(co && co[i]) ? n(co[i], 2) : '—');
     const mais = g === null ? ['Hover over a chart to read the values.'] : [lowReads.third, lowReads.bottom].map(r => r ? r(i) : '').filter(t => t && !/^(phase|coherence) /.test(t));
-    if (g !== null && f !== null && st.lockF) mais.unshift(lockTxt(f)); putText($('kX'), mais.join('\n'));
+    if (g !== null) mais.unshift([['t', 'target'], ['p', 'predicted']].filter(([k]) => s[k] && ok(s[k][i])).map(([k, r]) => `${r} ${n(s[k][i])} dB`).join(' · '));
+    if (g !== null && f !== null && st.lockF) mais.unshift(lockTxt(f)); putText($('kX'), mais.filter(Boolean).join('\n'));
   }
   bigButtons();
   $('btnHelp').onclick = () => showHelp($('helpPop').hidden);
@@ -2400,7 +2409,7 @@ Calculate anyway?`)) return;
     const settings = {}; SETTINGS.forEach(id => settings[id] = val(id));
     const meas = st.meas.map(m => ({ ...m, ir: m.ir ? Float32Array.from(m.ir) : undefined }));
     return { format: PROJ_FORMAT, version: 1, name: st.projectName || '', savedAt: new Date().toISOString(), mode: st.mode, settings,
-      data: { meas, active: st.active, activeBy: allActive(), cal: st.cal, corr: st.corr, house: st.house, filters: st.filters, range: st.range, eqBasis: st.eqBasis, eqFor: st.eqFor, nextColor },
+      data: { meas, active: st.active, activeBy: allActive(), cal: st.cal, corr: st.corr, house: st.house, filters: st.filters, range: st.range, eqBasis: st.eqBasis, eqFor: st.eqFor },
       xover: window.XO ? window.XO.getState() : null };
   }
   function applyProject(p) {
@@ -2409,9 +2418,9 @@ Calculate anyway?`)) return;
     for (const [k, v] of Object.entries(p.settings || {})) { const e = $(k); if (!e) continue; if (e.type === 'checkbox') e.checked = v; else e.value = v; }
     for (const id of NOVOS) if (!(id in (p.settings || {}))) padrao(id);
     const d = p.data || {};
-    st.meas = (d.meas || []).map(m => ({ ...m, db: Float64Array.from(m.db), ir: m.ir ? Float64Array.from(m.ir) : undefined }));
+    st.meas = novasCores((d.meas || []).map(m => ({ ...m, db: Float64Array.from(m.db), ir: m.ir ? Float64Array.from(m.ir) : undefined })));
     st.active = null; st.mode = p.mode === 'xover' ? 'xover' : 'room'; st.cal = d.cal || null; st.corr = d.corr || null; st.house = d.house || null; st.filters = d.filters || []; st.range = d.range || null;
-    st.eqBasis = d.eqBasis; st.eqFor = d.eqFor; nextColor = d.nextColor || 0; calGrid = null; qCache.clear(); st.y = null;
+    st.eqBasis = d.eqBasis; st.eqFor = d.eqFor; calGrid = null; qCache.clear(); st.y = null;
     st.projectName = p.name || ''; showProjectName();
     setSig(val('sig') === 'live' ? 'live' : 'sweep'); applyProc(); levelUi(); rgUi();
     syncTabs(); syncLiveUi(); irCache.clear(); splRefUi(); drawSpl(); st.det = null; st.fitOld = null; $('btnFitUndo').hidden = true; $('fitInfo').textContent = '';
@@ -2456,7 +2465,7 @@ The current measurements and calculations will be replaced. If you want to keep 
       if (r === 'salvar' && !await saveProject().catch(e => { toast('Not saved: ' + e.message, { err: true }); })) return; // não salvou: não apaga
     }
     stopGen(); if (st.live) stopLive?.(); closeToast();
-    st.meas = []; st.active = null; st.activeBy = {}; st.filters = []; st.range = null; st.eqBasis = undefined; st.eqFor = undefined; st.y = null; nextColor = 0; qCache.clear();
+    st.meas = []; st.active = null; st.activeBy = {}; st.filters = []; st.range = null; st.eqBasis = undefined; st.eqFor = undefined; st.y = null; qCache.clear();
     st.projectName = ''; showProjectName(); $('mName').value = 'Position 1';
     if (window.XO) window.XO.reset();
     renderList(); renderTable(); save(); redraw(); buildSteps(modeKey(), true); setStatus('New project: no measurements.');

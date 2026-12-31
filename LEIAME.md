@@ -43,6 +43,9 @@ Dois gráficos, um embaixo do outro, no mesmo eixo de frequência:
 - Abas do gráfico de baixo: Fase, Impulso, RTA, Espectrograma, Coerência, Comparar, Filtros e Qualidade. O botão **Como ler**, no topo da janela, explica a aba aberta e lista os atalhos.
 
 ## Novidades da versão 1.45.0
+- **Medições em linha contínua.** Nenhuma curva medida é mais pontilhada, em nenhum gráfico, nos modos Sala e Vias. A medição ativa é a mais grossa. Tracejado ficou só para o que não foi medido: alvo, curva prevista, limites e delay calculado.
+- **12 cores bem diferentes entre si**, nos temas escuro e claro. Cada medição nova recebe uma cor que ainda não está em uso. Medições antigas com as cores automáticas trocam para as novas ao abrir; cor que você escolheu não muda.
+- **Leitura grande também no tamanho normal (modo Sala).** A barra acima dos gráficos mostra frequência, nível, desvio do alvo, fase e coerência no cursor. O nível aparece na cor da medição ativa. Antes, só a ampliação tinha essa barra.
 - **Lista de medições sobre os gráficos.** O botão **Medições**, na barra acima dos gráficos (ou a tecla **M**), abre uma lista flutuante para marcar e desmarcar curvas no tamanho normal. Arraste pelo título para mudar de lugar; duplo clique no título volta ao lugar inicial. Mostra a cor, o valor no cursor e a nota de cada medição, com os botões **Todas** e **Só a ativa**.
 - **Desmarcar a medição ativa agora também a esconde.** Antes ela continuava no gráfico. Clicar no nome torna ativa e marca de novo.
 - **Nome da medição.** Ao terminar um sweep ou uma captura, o app pergunta o nome e já sugere um. Enter salva; Esc mantém o sugerido. Se o nome termina em número ("Palco 1"), a próxima sugestão continua a série ("Palco 2"). Dá para desligar na própria pergunta ou no passo 2. Vale também para as vias.
@@ -179,7 +182,7 @@ Acessibilidade e leitura. Nenhum cálculo mudou.
 - **Tudo pelo teclado.** O nome da medição virou botão. Com o foco num gráfico (modo Sala), as setas movem o cursor (Shift: 1 oitava), Home e End vão às pontas e Enter fixa um ponto. O anel de foco aparece também nos seletores, e o foco não se perde mais ao editar ou excluir.
 - **Desfazer exclusão.** Excluir uma medição ou um filtro mostra **Desfazer** por 8 segundos (ou Ctrl/⌘ + Z).
 - **Botões de escala** no canto do gráfico de cima: aproximar, afastar, subir, descer e automática. No modo Vias, o botão **Ver impulso / Ver fase** troca o gráfico de baixo.
-- **Curvas por cor e por traço.** A medição ativa é contínua; cada uma das outras tem um traço. A coerência ganhou cor própria (verde-limão, pontilhada).
+- **Curvas por cor e por traço.** A medição ativa é contínua; cada uma das outras tem um traço (mudou na 1.45.0: todas são contínuas). A coerência ganhou cor própria (verde-limão, pontilhada).
 - **Zoom de 200% e janelas estreitas.** Abaixo de 900 px de largura, gráficos, ajustes e resultados ficam um embaixo do outro. Ali a roda do mouse rola a página; use Shift + roda ou os botões para a escala.
 - **Avisos.** Ficam 6 segundos na tela, e os de erro ficam até você fechar (✕ ou Esc).
 - Botões e caixas de seleção maiores na lista de medições, e título do gráfico legível no tema claro.
@@ -301,7 +304,7 @@ Aparece no gráfico, ao vivo e na medição ativa, com as faixas ruins, uma faix
 - **Espectrograma**: frequência × tempo. Uma linha vertical que persiste é uma ressonância ou uma microfonia começando.
 - **Comparar**: cada curva menos a medição de referência, com opção de igualar o nível.
 - **Magnitude**: faixa de tolerância em volta do alvo (passo 4) e a porcentagem da faixa que está dentro dela, antes e depois do EQ. A coerência aparece no alto do gráfico.
-- **Cursor**: mostra frequência, nota musical e comprimento de onda. **Ctrl + clique** fixa um ponto e mostra a diferença até ele. Esc solta.
+- **Cursor**: a barra acima dos gráficos mostra frequência, nota musical, comprimento de onda, nível, desvio do alvo, fase e coerência. **Ctrl + clique** fixa um ponto e mostra a diferença até ele. Esc solta.
 
 ### Médias de posições e STI
 - A *Média das marcadas* tem quatro tipos: energia; energia com níveis igualados; dB ponderada pela confiança; dB simples.
@@ -446,7 +449,7 @@ Botão **Vias / Crossover** no topo. O app faz tudo: mede cada via, calcula e ex
 4. **Verificar**: ponha o microfone na posição 1, digite os valores no DSP, ligue todas as vias e clique em "medir sistema completo". O app compara a soma medida com a prevista e diz se o alinhamento foi aplicado (dica de teste: inverter a polaridade de uma via deve abrir um vale profundo no corte).
 5. **Exportar**: relatório .txt (para digitar em qualquer DSP), configuração CamillaDSP ou um FIR por via.
 
-Os gráficos mostram: em cima, a resposta bruta de cada via (tracejada), a resposta após o ajuste e a soma prevista; embaixo, a fase de cada via após o ajuste.
+Os gráficos mostram: em cima, a resposta bruta de cada via (linha fina), a resposta após o ajuste e a soma prevista; embaixo, a fase de cada via após o ajuste.
 
 ### Importar a resposta de cada via (REW, Open Sound Meter)
 No modo Vias, o botão **📂** de cada via importa um arquivo texto com **frequência, magnitude e fase**. Aceita o REW (*File → Export → Measurement as text*), o CSV do Open Sound Meter e arquivos .frd. Arquivo sem fase é recusado, porque sem fase não dá para calcular delay nem polaridade.

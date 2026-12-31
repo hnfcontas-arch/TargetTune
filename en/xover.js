@@ -3,8 +3,7 @@
   'use strict';
   const A = window.AEQ, D = A.D, G = A.G, $ = A.$;
   const FONT = A.FONT;
-  const WAY_DASH = [null, [10, 3], [2, 3], [12, 3, 2, 3]]; // além da cor, um traço por via (WCAG 1.4.1)
-  const WAY_COLORS = ['#ff6b8b', '#7aa7ff', '#5fd3c6', '#c792ea']; // cores de dados (DESIGN.md), sem o azul de ação nem o âmbar do EQ
+  const WAY_COLORS = A.COLORS.slice(0, 4); // as quatro cores mais diferentes entre si (DESIGN.md)
   const KINDS = {
     full: { label: 'Full range', safeLo: 50, safeHi: 18000, f1: 15, f2: 22000 },
     sub: { label: 'Subwoofer', safeLo: 20, safeHi: 120, f1: 15, f2: 2000 },
@@ -678,16 +677,16 @@ Continue?`)) return;
     const [y0, y1] = A.st.yXo, { X, Y } = A.freqAxes(ctx, w, h, y0, y1, 5);
     const shape = xoShape(); // o mesmo alvo usado no cálculo
     A.curve(ctx, X, Y, res && res.target ? res.target : shape.map(v => v + ref), A.C.target, 1.3, [6, 4]);
-    raws.forEach((r, k) => r && A.curve(ctx, X, Y, r, WAY_COLORS[k] + (res ? '55' : 'ff'), res ? 1 : 1.6, res ? [3, 3] : WAY_DASH[k]));
+    raws.forEach((r, k) => r && A.curve(ctx, X, Y, r, WAY_COLORS[k] + (res ? '77' : ''), res ? 1 : 2.2));
     if (res) {
-      res.procs.forEach((p, k) => A.curve(ctx, X, Y, D.smooth(D.cxDb(p.re, p.im), 12, G), WAY_COLORS[k], 1.8, WAY_DASH[k]));
-      A.curve(ctx, X, Y, D.smooth(D.cxDb(res.sum.re, res.sum.im), 12, G), '#ffffff', 2.4);
+      res.procs.forEach((p, k) => A.curve(ctx, X, Y, D.smooth(D.cxDb(p.re, p.im), 12, G), WAY_COLORS[k], 2.2));
+      A.curve(ctx, X, Y, D.smooth(D.cxDb(res.sum.re, res.sum.im), 12, G), '#ffffff', 3);
       const vr = verifyReport(); if (vr) A.curve(ctx, X, Y, vr.v, '#4cc38a', 2);
       ctx.font = '11px ' + FONT;
       res.pairs.forEach(p => { ctx.strokeStyle = '#ffffff55'; ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(X(p.fc), 10); ctx.lineTo(X(p.fc), h - 22); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = '#e6e9ef'; ctx.textAlign = 'center'; ctx.fillText(`${A.fmtHz(p.fc)} Hz`, X(p.fc), h - 62); }); // acima dos botões de escala
     }
     // legenda
-    const items = xo.ways.map((wy, k) => [wy.name, WAY_COLORS[k], WAY_DASH[k]]).concat([['Target', A.C.target, [6, 4]]], res ? [['Predicted sum', '#fff']] : [], verifyReport() ? [['Measured sum', '#4cc38a']] : []);
+    const items = xo.ways.map((wy, k) => [wy.name, WAY_COLORS[k]]).concat([['Target', A.C.target, [6, 4]]], res ? [['Predicted sum', '#fff']] : [], verifyReport() ? [['Measured sum', '#4cc38a']] : []);
     ctx.font = '12px ' + FONT; ctx.textAlign = 'left'; let x = w - 14 - items.reduce((s, [t]) => s + ctx.measureText(t).width + 42, 0);
     items.forEach(([t, c, dash]) => { ctx.strokeStyle = c; ctx.lineWidth = 2.5; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(x, 15.5); ctx.lineTo(x + 28, 15.5); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = '#e6e9ef'; ctx.fillText(t, x + 33, 19); x += ctx.measureText(t).width + 42; });
     $('emptyXo').hidden = raws.some(Boolean);
@@ -743,14 +742,14 @@ Continue?`)) return;
     const sm = res.procs.map(p => ({ re: D.smooth(Array.from(p.re), 0), im: p.im }));
     res.procs.forEach((p, k) => {
       const mag = D.cxDb(p.re, p.im), mx = Math.max(...mag.filter((_, i) => G[i] > 20 && G[i] < 20000));
-      ctx.strokeStyle = WAY_COLORS[k]; ctx.lineWidth = 1.6; ctx.setLineDash(WAY_DASH[k] || []); ctx.beginPath(); let prev = null;
+      ctx.strokeStyle = WAY_COLORS[k]; ctx.lineWidth = 2.2; ctx.beginPath(); let prev = null;
       for (let i = 0; i < G.length; i++) {
         if (G[i] < 20 || G[i] > 20000 || mag[i] < mx - 24) { prev = null; continue; }
         const ph = Math.atan2(p.im[i], p.re[i]) * 180 / Math.PI, x = X(G[i]), y = Y(ph);
         if (prev === null || Math.abs(ph - prev) > 180) ctx.moveTo(x, y); else ctx.lineTo(x, y);
         prev = ph;
       }
-      ctx.stroke(); ctx.setLineDash([]);
+      ctx.stroke();
     });
     void sm;
     res.pairs.forEach(p => { ctx.strokeStyle = '#ffffff55'; ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(X(p.fc), 10); ctx.lineTo(X(p.fc), h - 22); ctx.stroke(); ctx.setLineDash([]); });

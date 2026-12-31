@@ -91,11 +91,10 @@ Todos ficam em `:root`. Os nomes atuais (`--bg`, `--acc`…) viram apelidos dura
 
 | Token | Valor | Série |
 |---|---|---|
-| `--plot-meas` | `#ff6b8b` | medição ativa |
 | `--plot-target` | `#e8ebf0`, tracejado 6/4 | curva-alvo |
 | `--plot-eq` | `#f5c451` | filtros de EQ |
 | `--plot-pred` | `#4cc38a` | previsão com EQ |
-| `--plot-other-1..6` | `#7aa7ff #c792ea #5fd3c6 #ffa36b #a3be8c #d08770` | outras medições e vias |
+| `COLORS` (app.js) | 12 pares escuro/claro em `PAR_CLARO` | medições (linha contínua; a ativa é mais grossa). As 4 primeiras são as vias |
 | `--plot-grid` | `#ffffff10` (decadas `#ffffff22`) | grade |
 | `--plot-axis-text` | `#9aa3b2` | números dos eixos |
 
@@ -234,7 +233,7 @@ O motivo da gaveta abaixo de 1024 px: medindo, o gráfico importa mais que os ca
   
   A lista fica num "?" na barra do app.
 - **Anúncios:** o estado da medição ("Medindo posição 3…", "Medição concluída, qualidade 82") vai para uma região `aria-live="polite"`. Erros usam `role="alert"`.
-- **Cor nunca sozinha:** estados levam ícone e texto (✓, !, ×), além da cor. As séries do gráfico diferenciam também pelo traço (contínuo, tracejado, pontilhado).
+- **Cor nunca sozinha:** estados levam ícone e texto (✓, !, ×), além da cor. As medições são todas contínuas, a pedido do usuário (v1.45): quem as separa é a cor, a espessura da ativa e a lista com nome e valor no cursor. Tracejado é só do que não foi medido.
 - **Contraste:** texto ≥ 4,5:1 e bordas de controle ≥ 3:1 sobre o fundo onde ficam. Corrige D9 (aba ativa e Parar).
 
 ---
@@ -261,7 +260,7 @@ Cada etapa é independente e pode ser conferida no navegador antes da próxima. 
 Auditoria WCAG 2.1 AA de 23/12/2026. O que passou a valer:
 - **Foco:** dentro de `.seg` o anel vai por dentro (`outline-offset` negativo), porque o grupo corta o que sai dele. Painéis recriados devolvem o foco ao controle equivalente (`renderList` em app.js, `keepFocus` em xover.js). Num `onchange` que recria o painel, use `depois()`: com Tab, o evento chega antes de o foco andar.
 - **Gráficos:** com cursor, o canvas é `role="slider"` (frequência) e recebe foco; sem cursor (impulso e modo Vias), é `role="img"`.
-- **Cor nunca sozinha:** `dashOf()` dá um traço a cada medição (gravado em `m.dk`) e `WAY_DASH` a cada via. A coerência usa `C.coh` (`#b9e03a`), que não se repete em outra série.
+- **Traço por medição:** retirado na v1.45 (`dashOf()`, `WAY_DASH`); veja *Cor nunca sozinha*. A coerência usa `C.coh` (`#b9e03a`), que não se repete em outra série.
 - **Notificação:** 6 s; 8 s com *Desfazer*; erro (`{ err: true }`) fica até fechar e usa `role="alert"`. Substitui os 4 s previstos acima.
 - **Tela estreita:** até 900 px de largura ou 500 px de altura, as áreas ficam empilhadas. Substitui a gaveta prevista em *Comportamento responsivo*. A condição está no CSS e em `empilhado` (app.js): mude as duas juntas.
 - **Tamanho:** botões de lista com 28 px e caixas de seleção com 18 px. Os 44 px da WCAG 2.5.5 são nível AAA e não cabem na densidade do app.
@@ -269,7 +268,7 @@ Auditoria WCAG 2.1 AA de 23/12/2026. O que passou a valer:
 
 ## Correções da auditoria de design (v1.34)
 
-- **Curva prevista:** `PRED_DASH` (app.js), traço longo, em todos os gráficos. A medição ativa é a única contínua entre as duas.
+- **Curva prevista:** `PRED_DASH` (app.js), traço longo, em todos os gráficos. As medições são contínuas.
 - **Perguntas:** `ask()` (app.js) abre um `<dialog>` com botões nomeados. Use quando "OK / Cancelar" não descrever as opções; o retorno `null` (Cancelar ou Esc) é sempre desistir. `confirm()` continua nos casos de "fazer ou não fazer".
 - **Limites dos filtros:** `filterLimits()` (app.js). Valor fora do limite não entra no cálculo: o campo recebe `aria-invalid` e a linha de baixo diz o limite e o valor que continua valendo.
 
