@@ -65,7 +65,7 @@ test('agudo ligado com a polaridade trocada: o app manda inverter', async () => 
 test('compensação de delay informada à mão entra na conta', async () => {
   // o analisador descontou 1 ms do agudo: no arquivo ele parece chegar antes
   await importar([grave, medio, { ...agudo, ms: agudo.ms - 1 }]); await p.preencherVia(2, 'dc', 1);
-  const t = await p.chegadas(); expect(t[2]).toBeCloseTo(2.70, 1);
+  await expect.poll(async () => (await p.chegadas())[2]).toBeCloseTo(2.70, 1); // o painel se redesenha logo depois de gravar o valor
   conferir([grave, medio, agudo], await p.calcularTudo());
 });
 
