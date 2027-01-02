@@ -617,6 +617,7 @@
  "{0} via{1} · ": "{0} way{1} · ",
  "{0} de {1} posições completas": "{0} of {1} positions complete",
  "{0} de {1} vias medidas": "{0} of {1} ways measured",
+ "falta confirmar os arquivos importados": "imported files still need confirming",
  "ainda não calculado": "not calculated yet",
  "planura prevista ±{0} dB": "predicted flatness ±{0} dB",
  "medições": "measurements",

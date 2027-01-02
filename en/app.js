@@ -2392,6 +2392,9 @@ Calculate anyway?`)) return;
       const X = window.XO && XO.getState(), xo = X && X.xo, res = X && X.res;
       if (id === 'equip') { const e = equip(); if (xo) e.sum = `${xo.nWays} way${xo.nWays > 1 ? 's' : ''} · ` + e.sum; return e; }
       if (id === 'vias' && xo) { const n = xo.ways.filter(w => w.measId && st.meas.some(m => m.id === w.measId)).length; const np = Math.max(1, +xo.nPos || 1), ok = Array.from({ length: np }, (_, p) => xo.ways.every(w => st.meas.some(m => m.id === (p ? (w.extra || [])[p - 1] : w.measId)))).filter(Boolean).length;
+        // vias importadas: sem a confirmação da referência de tempo o cálculo é recusado, então o passo ainda não acabou
+        const confirmar = n === xo.ways.length && n > 1 && !xo.importOk && xo.ways.some(w => [w.measId, ...(w.extra || []).slice(0, np - 1)].some(i => st.meas.some(m => m.id === i && m.source === 'file-cx')));
+        if (confirmar) return { state: 'todo', sum: 'imported files still need confirming' };
         return { state: n < xo.ways.length ? 'todo' : ok < np ? 'warn' : 'ok', sum: np > 1 ? `${ok} of ${np} positions complete` : `${n} of ${xo.ways.length} ways measured` }; }
       if (id === 'calc') { if (!res) return { state: 'todo', sum: 'not calculated yet' }; const np = (res.problems || []).length;
         return { state: np ? 'warn' : 'ok', sum: `predicted flatness ±${(res.multi ? res.multi.media : res.flatness).toFixed(1)} dB` + (np ? ` · ${plural(np, 'warning', 'warnings')}` : '') }; }
