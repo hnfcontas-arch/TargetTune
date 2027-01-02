@@ -1,0 +1,11 @@
+{
+  "name": "targettune-e2e",
+  "private": true,
+  "description": "Testes no navegador (Playwright). O app em si não tem dependências.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

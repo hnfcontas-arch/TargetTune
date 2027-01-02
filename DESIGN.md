@@ -39,7 +39,7 @@ Grade de 4 áreas, mantendo a estrutura atual:
 ├───────────────────────────────────────────────────────────┬──────────────────────┤
 │ barra de vistas (36): Magnitude+Fase | Impulso | RTA | ... │                      │
 ├───────────────────────────────────────────────────────────┤  painel de passos    │
-│ gráfico principal (magnitude)                    flex 1.15 │  (360 px)            │
+│ gráfico principal (magnitude)                    flex 1.15 │  (290 px)            │
 ├───────────────────────────────────────────────────────────┤  ① Equipamento       │
 │ gráfico secundário (fase / vista escolhida)         flex 1 │  ② Medir             │
 ├───────────────────────────────────────────────────────────┤  ③ Analisar          │
@@ -49,7 +49,7 @@ Grade de 4 áreas, mantendo a estrutura atual:
 
 - **Barra do app** (`--size-appbar` 48 px): só identidade, modo, estado e arquivo. O modo vira um *controle segmentado* centralizado. Ele é a decisão mais importante da tela.
 - **Barra de vistas** (36 px), logo acima dos gráficos: as abas Fase, Impulso, RTA, Coerência, Filtros e Qualidade saem do cabeçalho. Assim fica claro que elas mudam só o gráfico.
-- **Painel de passos** à direita, com largura fixa de 360 px (hoje vai de 270 a 330). As seções viram 5 passos numerados, na ordem em que o trabalho acontece:
+- **Painel de passos** à direita, com largura fixa de 290 px (era de até 360 px até a v1.45, reduzida para dar espaço aos gráficos). As seções viram 5 passos numerados, na ordem em que o trabalho acontece:
 
 | Passo | Modo Sala / EQ | Modo Vias / Crossover |
 |---|---|---|
@@ -183,8 +183,8 @@ O app é de desktop, mas tem que funcionar no notebook de 13" do técnico e no W
 
 | Largura | Mudanças |
 |---|---|
-| ≥ 1280 px | Layout completo; painel de passos com 360 px |
-| 1024–1279 px | Painel de passos com 320 px; a barra de vistas vira um menu "Vista ▾" se não couber |
+| ≥ 1280 px | Layout completo; painel de passos com 290 px |
+| 1024–1279 px | Painel de passos com 290 px; a barra de vistas vira um menu "Vista ▾" se não couber |
 | 768–1023 px | O painel de passos vira gaveta sobre os gráficos (botão "Passos" na barra do app). O gráfico secundário recolhe para 40% |
 | < 768 px | Não é o uso previsto. Mostra um único gráfico e avisa: "Use uma tela maior para medir" |
 

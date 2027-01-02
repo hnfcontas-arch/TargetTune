@@ -219,7 +219,7 @@ The measurements stay in the list (Support).`)) return;
     P.querySelectorAll('[data-imp]').forEach(b => b.onclick = () => importWay(+b.dataset.imp));
     P.querySelectorAll('[data-dc],[data-lo]').forEach(inp => inp.onchange = () => { const m = meas(+(inp.dataset.dc || inp.dataset.lo)); if (!m) return;
       if (inp.dataset.dc) m.dComp = +inp.value || 0; else m.lvlOff = +inp.value || 0; res = null; A.save(); save(); depois(() => { render(); A.redraw(); }); });
-    const ok = $('xoImpOk'); if (ok) ok.onchange = () => { xo.importOk = ok.checked; res = null; save(); render(); };
+    const ok = $('xoImpOk'); if (ok) ok.onchange = () => { xo.importOk = ok.checked; res = null; A.save(); save(); render(); }; // A.save() também atualiza os passos
     if (lvl) { const d = document.createElement('div'); d.className = 'full'; P.appendChild(d); A.renderLevels(d, lvl.r); d.insertAdjacentHTML('afterbegin', `<div class="hint">Level check — way ${xo.ways[lvl.i] ? xo.ways[lvl.i].name : ''}</div>`); }
     P.querySelectorAll('[data-u]').forEach(s => s.onchange = () => { if (s.value) { const w = xo.ways[+s.dataset.u], m = meas(+s.value); setId(w, +s.value); if (m) m.xoRange = wayRange(w, m); res = null; save(); render(); A.redraw(); } });
     $('xoDemo').onclick = demo;

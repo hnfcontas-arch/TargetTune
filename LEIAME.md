@@ -56,7 +56,8 @@ Dois gráficos, um embaixo do outro, no mesmo eixo de frequência:
 - **Referência conferida em cada repetição.** Se o sweep não aparecer no loopback em alguma delas, a medição para com o aviso do cabo, em vez de salvar uma curva errada. Nas medições já salvas, o diagnóstico aponta a referência.
 - **Coerência baixa com o atraso certo.** O app usa a fase para separar os casos: atraso errado (e de quanto), microfone longe demais para o ruído rosa ou barulho no lugar.
 - **Sobre o TargetTune.** Clique no ícone ou no nome do app, no alto à esquerda, para ver a versão, o autor, o contato para parcerias e a licença completa. Também abre pelo fim do *Como ler*.
-- **Um passo aberto por vez.** Abrir um passo do painel da direita recolhe os outros. Ao ativar o áudio no passo 1, ou ao medir a última via, o app já passa para o seguinte. Depois de medir uma posição ele continua no passo de medição, para você medir as próximas.
+- **Um passo aberto por vez.** Abrir um passo do painel da direita recolhe os outros. Ao ativar o áudio no passo 1, ou ao medir a última via, o app já passa para o seguinte. Depois de medir uma posição ele continua no passo de medição, para você medir as próximas. Com vias importadas, ele só passa depois que você marca a confirmação da referência de tempo.
+- **Mais espaço para os gráficos.** O painel da direita ficou mais estreito (290 px, antes até 360 px), e os gráficos ocupam a diferença.
 - **Microfone no mesmo lugar.** Ao medir, o app avisa quando o sweep parece feito no mesmo ponto de outro. A média com pontos repetidos também avisa. Só vale para sweeps.
 - Fora esses casos (medição sem som ou sem referência, média com pontos repetidos), as contas da nota não mudaram.
 
@@ -457,7 +458,7 @@ Os gráficos mostram: em cima, a resposta bruta de cada via (linha fina), a resp
 No modo Vias, o botão **📂** de cada via importa um arquivo texto com **frequência, magnitude e fase**. Aceita o REW (*File → Export → Measurement as text*), o CSV do Open Sound Meter e arquivos .frd. Arquivo sem fase é recusado, porque sem fase não dá para calcular delay nem polaridade.
 - Meça todas as vias com o microfone no mesmo lugar e com a **mesma referência de tempo**. No REW, use a referência por loopback ou acústica. No OSM, use o mesmo delay para todas as vias. Exporte sem suavização.
 - Para cada arquivo, informe a **compensação de delay** que o analisador tinha aplicado (OSM/Smaart: o valor do campo de delay da medição; REW com referência de tempo e sem ajuste: 0) e um **ajuste de nível** se algum arquivo foi exportado com outro offset.
-- Marque a confirmação de que todos os arquivos têm a mesma referência de tempo e a mesma escala de nível. **Sem ela, o app não calcula** delay nem polaridade. Cada arquivo novo exige confirmar de novo.
+- Marque a confirmação de que todos os arquivos têm a mesma referência de tempo e a mesma escala de nível. **Sem ela, o app não calcula** delay nem polaridade. Cada arquivo novo exige confirmar de novo. O passo 2 fica aberto até você marcar.
 - Vias importadas misturadas com vias medidas no app, ou vias medidas em sessões de áudio diferentes: o cálculo é recusado.
 - O app avisa quando a magnitude parece linear (e não em dB), quando o arquivo parece normalizado (máximo exatamente 0 dB) e quando linhas foram ignoradas.
 - Ao importar, o app pergunta se o arquivo foi medido **com o filtro de proteção** da via ligado. A resposta precisa ser a verdade, porque o app desconta esse filtro da resposta.
