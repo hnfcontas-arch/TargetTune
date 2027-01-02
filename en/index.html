@@ -49,7 +49,7 @@
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration:0ms !important; animation-duration:0ms !important; } }
   * { box-sizing: border-box; }
-  body { margin:0; font:13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--bg); color:var(--tx); height:100vh; display:grid; grid-template-columns: minmax(420px,1fr) clamp(290px,28vw,360px); grid-template-rows: auto minmax(380px,1fr) auto var(--size-status); min-width:720px; }
+  body { margin:0; font:13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--bg); color:var(--tx); height:100vh; display:grid; grid-template-columns: minmax(420px,1fr) 290px; grid-template-rows: auto minmax(380px,1fr) auto var(--size-status); min-width:720px; }
   header { grid-column:1/3; display:grid; grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr); align-items:center; gap:14px; height:48px; padding:0 14px; background:var(--panel); border-bottom:1px solid var(--line); }
   header .brand { display:flex; align-items:center; gap:8px; min-width:0; overflow:hidden; }
   header .logo { width:24px; height:24px; flex:none; display:block; }
@@ -206,7 +206,7 @@
   .fd { grid-column:1/3; border-left:3px solid var(--mut); background:var(--panel2); padding:5px 8px; border-radius:0 var(--radius-sm) var(--radius-sm) 0; }
   .fd.err { border-color:var(--bad); } .fd.warn { border-color:var(--warn); } .fd.info { border-color:var(--color-info); }
   .fd > b { display:block; font-weight:600; } .fd small b { font-weight:650; color:var(--tx); } .fd small { color:var(--mut); display:block; margin-top:2px; }
-  .mini { grid-column:1/3; width:100%; font-size:var(--font-sm); } .mini td, .mini th { padding:2px 4px; text-align:center; } .vtab tr > :first-child { width:80%; white-space:nowrap; }
+  .mini { grid-column:1/3; width:100%; font-size:var(--font-sm); } .mini td, .mini th { padding:2px 4px; text-align:center; } .vtab tr > :first-child { width:80%; white-space:nowrap; } aside .mini :is(td, th) { padding-inline:2px; }
   button.pri:not(:disabled):hover { background:var(--color-accent-hover); } button.go:not(:disabled):hover { background:var(--color-ok-hover); } button.stop:not(:disabled):hover { background:var(--color-bad-hover); }
   .toast { position:fixed; bottom:calc(var(--size-status) + 12px); left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:10px; max-width:min(640px, calc(100vw - 24px)); background:var(--color-toast); border:1px solid transparent; padding:6px 8px 6px 14px; border-radius:var(--radius-md); z-index:5; }
   .toast:not(.on) { visibility:hidden; pointer-events:none; } .toast.err { border-color:var(--bad); border-left-width:4px; }
@@ -230,9 +230,9 @@
   .xr-pos{font-size:var(--font-sm);margin:6px 0} .xr-pos th,.xr-pos td{padding:4px 4px;text-align:right;white-space:nowrap} .xr-pos td:first-child,.xr-pos th:first-child{text-align:left;width:auto} .xr-pos td.warn{color:var(--warn);font-weight:650} .xr-card>small{display:block;margin-top:6px;font-size:var(--font-sm);line-height:1.45;color:var(--mut)}
   .xr-tech{overflow-x:auto} .xr-chips{text-align:left;font-size:var(--font-sm)} .xr-chips span{display:inline-block;margin:1px 6px 1px 0;padding:1px 7px;border-radius:var(--radius-sm);background:var(--panel2);white-space:nowrap}
   .waycard{background:var(--panel2);border-radius:var(--radius-md);padding:6px 8px;display:flex;flex-direction:column;gap:4px}
-  .waycard .g2{display:grid;grid-template-columns:1fr 1fr;gap:4px 6px;align-items:center}
+  .waycard .g2{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:4px 6px;align-items:center}
   .waycard input,.waycard select{min-width:0;width:100%}
-  .waycard .row input{width:50%}
+  .waycard .row input{width:50%} .waycard .g2 .row input{padding-inline:4px} .waycard .g2 .row select + input{flex:none;width:54px}
   .lvl{display:flex;flex-direction:column;gap:3px;background:var(--panel2);padding:6px 8px;border-radius:var(--radius-sm)}
   .lvlrow{display:grid;grid-template-columns:38px 1fr 74px;gap:6px;align-items:center;font-size:var(--font-sm)}
   .lvlrow span{color:var(--mut)} .lvlrow em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}

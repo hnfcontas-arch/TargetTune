@@ -57,6 +57,7 @@ Dois gráficos, um embaixo do outro, no mesmo eixo de frequência:
 - **Coerência baixa com o atraso certo.** O app usa a fase para separar os casos: atraso errado (e de quanto), microfone longe demais para o ruído rosa ou barulho no lugar.
 - **Sobre o TargetTune.** Clique no ícone ou no nome do app, no alto à esquerda, para ver a versão, o autor, o contato para parcerias e a licença completa. Também abre pelo fim do *Como ler*.
 - **Um passo aberto por vez.** Abrir um passo do painel da direita recolhe os outros. Ao ativar o áudio no passo 1, ou ao medir a última via, o app já passa para o seguinte. Depois de medir uma posição ele continua no passo de medição, para você medir as próximas. Com vias importadas, ele só passa depois que você marca a confirmação da referência de tempo.
+- **Mais espaço para os gráficos.** O painel da direita ficou mais estreito (290 px, antes até 360 px), e os gráficos ocupam a diferença.
 - **Microfone no mesmo lugar.** Ao medir, o app avisa quando o sweep parece feito no mesmo ponto de outro. A média com pontos repetidos também avisa. Só vale para sweeps.
 - Fora esses casos (medição sem som ou sem referência, média com pontos repetidos), as contas da nota não mudaram.
 
