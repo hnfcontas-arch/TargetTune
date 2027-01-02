@@ -42,6 +42,11 @@ Dois gráficos, um embaixo do outro, no mesmo eixo de frequência:
   - Têm fase: medições por sweep, capturas do ruído rosa feitas a partir desta versão e arquivos importados com coluna de fase. Arquivos só de magnitude e médias de posições não têm fase, e o gráfico diz isso em vez de inventar uma.
 - Abas do gráfico de baixo: Fase, Impulso, RTA, Espectrograma, Coerência, Comparar, Filtros e Qualidade. O botão **Como ler**, no topo da janela, explica a aba aberta e lista os atalhos.
 
+## Novidades da versão 1.46.0
+- **Mais espaço para os gráficos.** O painel da direita ficou mais estreito (290 px, antes até 360 px), e os gráficos ocupam a diferença.
+- **Passo 2 aberto até confirmar as vias importadas (modo Vias).** Com vias importadas, o app só passa para o passo 3 depois que você marca a confirmação da referência de tempo. Antes o passo 2 se fechava e escondia essa caixa, sem a qual o cálculo é recusado.
+- Estas duas mudanças também estão nos pacotes da 1.45.0 publicados em 01/01/2027. As contas não mudaram.
+
 ## Novidades da versão 1.45.0
 - **Arrastar a medição para comparar (modo Sala).** Clique numa curva do gráfico de magnitude para selecioná-la e arraste para cima ou para baixo. Uma etiqueta ao lado do ponteiro e a barra de leitura mostram quantos dB ela subiu ou desceu. **Zerar**, na barra, volta à altura medida. Pelo teclado, com o foco no gráfico: **Alt + ↑ ↓**, 0,5 dB por toque. Só o desenho muda: Auto-EQ, médias, desvio do alvo e exportação usam o valor medido.
 - **Achar uma medição no gráfico.** Passe o mouse sobre o nome dela na lista (a flutuante, a da ampliação, a do painel ou os nomes dentro do gráfico): a curva ganha borda e halo, na magnitude e na fase. Ao tirar o mouse, o destaque some.
@@ -56,8 +61,7 @@ Dois gráficos, um embaixo do outro, no mesmo eixo de frequência:
 - **Referência conferida em cada repetição.** Se o sweep não aparecer no loopback em alguma delas, a medição para com o aviso do cabo, em vez de salvar uma curva errada. Nas medições já salvas, o diagnóstico aponta a referência.
 - **Coerência baixa com o atraso certo.** O app usa a fase para separar os casos: atraso errado (e de quanto), microfone longe demais para o ruído rosa ou barulho no lugar.
 - **Sobre o TargetTune.** Clique no ícone ou no nome do app, no alto à esquerda, para ver a versão, o autor, o contato para parcerias e a licença completa. Também abre pelo fim do *Como ler*.
-- **Um passo aberto por vez.** Abrir um passo do painel da direita recolhe os outros. Ao ativar o áudio no passo 1, ou ao medir a última via, o app já passa para o seguinte. Depois de medir uma posição ele continua no passo de medição, para você medir as próximas. Com vias importadas, ele só passa depois que você marca a confirmação da referência de tempo.
-- **Mais espaço para os gráficos.** O painel da direita ficou mais estreito (290 px, antes até 360 px), e os gráficos ocupam a diferença.
+- **Um passo aberto por vez.** Abrir um passo do painel da direita recolhe os outros. Ao ativar o áudio no passo 1, ou ao medir a última via, o app já passa para o seguinte. Depois de medir uma posição ele continua no passo de medição, para você medir as próximas.
 - **Microfone no mesmo lugar.** Ao medir, o app avisa quando o sweep parece feito no mesmo ponto de outro. A média com pontos repetidos também avisa. Só vale para sweeps.
 - Fora esses casos (medição sem som ou sem referência, média com pontos repetidos), as contas da nota não mudaram.
 
